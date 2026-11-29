@@ -1,15 +1,27 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useCallback, useContext, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
+import { companyPageShown, viewedCompanyNames } from "@/lib/companyPages";
 
-type Value = { o2Id: string | null; accessibleIds: string[]; allowedModules: string[] | null };
+type Value = { o2Id: string | null; accessibleIds: string[]; allowedModules: string[] | null; companies: { id: string; name: string }[] };
 
-const RestaurantViewContext = createContext<Value>({ o2Id: null, accessibleIds: [], allowedModules: null });
+const RestaurantViewContext = createContext<Value>({ o2Id: null, accessibleIds: [], allowedModules: null, companies: [] });
 
-/** Tells the menus which company is O2 Life (the restaurant) and which companies the signed-in member may see. */
-export function RestaurantViewProvider({ o2Id, accessibleIds, allowedModules, children }: Value & { children: React.ReactNode }) {
-  return <RestaurantViewContext.Provider value={{ o2Id, accessibleIds, allowedModules }}>{children}</RestaurantViewContext.Provider>;
+/** Tells the menus which company is O2 Life (the restaurant), which companies there are and which ones the signed-in member may see. */
+export function RestaurantViewProvider({ o2Id, accessibleIds, allowedModules, companies, children }: Value & { children: React.ReactNode }) {
+  return <RestaurantViewContext.Provider value={{ o2Id, accessibleIds, allowedModules, companies }}>{children}</RestaurantViewContext.Provider>;
+}
+
+/**
+ * `shown(href)` is false for a page that belongs to none of the companies being viewed (see src/lib/companyPages.ts): the Restaurant
+ * under Kasturi Indah, the JDT pages outside Signature Solution, the catering pages under O2 Life. All Companies shows every page.
+ */
+export function useCompanyPageShown() {
+  const { companies, accessibleIds } = useContext(RestaurantViewContext);
+  const requested = useSearchParams().get("company");
+  const viewed = useMemo(() => viewedCompanyNames(companies, accessibleIds, requested), [companies, accessibleIds, requested]);
+  return useCallback((href: string) => companyPageShown(href, viewed), [viewed]);
 }
 
 /**

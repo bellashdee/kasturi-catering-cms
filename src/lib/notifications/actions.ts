@@ -8,7 +8,7 @@ import { todayInMalaysia } from "@/lib/format";
 import { buildReminders, type Reminder } from "@/lib/notifications/reminders";
 import { canAccessModule } from "@/lib/modules";
 import { syncPriorityNotifications } from "@/lib/priority/sync";
-import { isRestaurantScope, restaurantRedirect } from "@/lib/restaurantView";
+import { companyPageShown, SIGNATURE } from "@/lib/companyPages";
 import { loadUpcomingJdt } from "@/lib/catering/jdtSchedule";
 import { formatTime12 } from "@/lib/format";
 
@@ -46,7 +46,9 @@ export async function getReminders(companyId: string | null): Promise<RemindersR
       console.warn("Priority Centre reminders could not be loaded:", err instanceof Error ? err.message : err);
     }
     // JDT match dates in the next 7 days whose menu or pax is still pending: every department is told (Kitchen, Operations, Purchasing, Drivers ...)
-    if (!isRestaurantScope(companies ?? [], targetCompanyIds)) {
+    // (JDT FC is Signature Solution's customer: only while Signature Solution is among the companies viewed)
+    const viewedNames = (companies ?? []).filter((c) => targetCompanyIds.includes(c.id)).map((c) => c.name);
+    if (viewedNames.includes(SIGNATURE)) {
       try {
         const today = todayInMalaysia();
         const soon = (await loadUpcomingJdt(today, 7)).filter((r) => !r.away && r.status !== "cancelled" && (r.menu === "Pending" || r.pax === "Pending"));
@@ -64,8 +66,8 @@ export async function getReminders(companyId: string | null): Promise<RemindersR
         console.warn("JDT reminders could not be loaded:", err instanceof Error ? err.message : err);
       }
     }
-    // O2 Life is the restaurant: no reminder that opens a catering or Operation Management page (events, deliveries, vehicles, drivers)
-    if (isRestaurantScope(companies ?? [], targetCompanyIds)) items = items.filter((i) => restaurantRedirect((i.href ?? "").split("?")[0]) === null);
+    // each company has its own pages: no reminder that opens a page of another company (O2 Life: no catering or Operation Management page)
+    items = items.filter((i) => companyPageShown(i.href ?? "", viewedNames));
     return { ok: true, items };
   } catch {
     return { ok: false, error: "Could not load reminders. Try again." };

@@ -4,7 +4,9 @@
  * the person may see), the pages made for catering are hidden and a direct address to one of them goes to a restaurant page instead.
  * "All companies" and the other two companies are not touched.
  */
-export const RESTAURANT_COMPANY_NAME = "O2 Life";
+import { companyPageRedirect, O2_LIFE } from "@/lib/companyPages";
+
+export const RESTAURANT_COMPANY_NAME = O2_LIFE;
 
 type NamedCompany = { id: string; name: string };
 
@@ -27,21 +29,7 @@ export const RESTAURANT_MODULE_LABEL: Record<string, string> = {
   kitchen: "Kitchen & Stock",
 };
 
-/** Where an address made for catering goes in the restaurant view (null = the page is for every company, leave it). */
+/** Where an address made for catering goes in the restaurant view (null = the page is for every company, or the restaurant's: leave it). */
 export function restaurantRedirect(pathname: string): string | null {
-  const under = (root: string) => pathname === root || pathname.startsWith(`${root}/`);
-  // Catering: events, calendar, quotation requests, customers of events, event report, import
-  if (under("/catering")) return "/reports";
-  // Admin & Finance: Event P&L, Customer Invoices, Payments Received (customer money for events)
-  if (under("/finance/event-pnl") || under("/finance/invoices") || under("/finance/payment-proofs") || under("/finance/receive-payments")) return "/admin";
-  // Reports about events and customer invoices
-  if (under("/reports/catering") || under("/reports/event-summary") || under("/reports/revenue") || under("/reports/customer-outstanding") || under("/reports/invoice-listing")) return "/reports";
-  // Operation Management (deliveries, drivers, vehicles, maintenance, attendance, dashboard) and the driver report: not used by the restaurant
-  // (the records stay and show under All Companies, Kasturi Indah and Signature Solution)
-  if (under("/driver-logistics") || under("/reports/driver")) return "/reports";
-  // Kitchen: the production schedule of events (and one production order), the cooking plan of an event, the catering package menus, purchase requests from an event menu
-  if (pathname === "/kitchen" || /^\/kitchen\/[0-9a-f-]{36}$/.test(pathname) || pathname === "/kitchen/new" || under("/kitchen/plan") || under("/kitchen/packages") || under("/kitchen/purchase-requests/event")) {
-    return "/kitchen/recipes";
-  }
-  return null;
+  return companyPageRedirect(pathname, [RESTAURANT_COMPANY_NAME]);
 }

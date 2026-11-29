@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext } from "react";
 import { tabVisible } from "@/lib/sections";
+import { useCompanyPageShown } from "@/components/layout/RestaurantView";
 
 const SectionAccessContext = createContext<string[] | null>(null);
 
@@ -12,8 +13,9 @@ export function SectionAccessProvider({ allowedSections, children }: { allowedSe
 
 export const useAllowedSections = () => useContext(SectionAccessContext);
 
-/** `visible(href)` is false for a tab the member does not have. */
+/** `visible(href)` is false for a tab the member does not have, or one that belongs to none of the companies being viewed. */
 export function useTabVisible() {
   const sections = useContext(SectionAccessContext);
-  return useCallback((href: string) => tabVisible(sections, href), [sections]);
+  const companyShown = useCompanyPageShown();
+  return useCallback((href: string) => tabVisible(sections, href) && companyShown(href), [sections, companyShown]);
 }

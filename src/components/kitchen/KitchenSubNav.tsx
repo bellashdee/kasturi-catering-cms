@@ -1,7 +1,6 @@
 "use client";
 
 import { useTabVisible } from "@/components/layout/SectionAccess";
-import { useIncludesRestaurant, useRestaurantView } from "@/components/layout/RestaurantView";
 import { WorkflowTabs, type WorkGroup } from "@/components/layout/WorkflowTabs";
 
 /**
@@ -34,20 +33,9 @@ const GROUPS: WorkGroup[] = [
   },
 ];
 
-/** Made for catering events: not shown while O2 Life (the restaurant) is the only company viewed. */
-const EVENT_TABS = new Set(["/kitchen", "/kitchen/plan", "/kitchen/packages"]);
-
-/** The Wastage Log is the restaurant's: shown when O2 Life is among the companies viewed (the catering companies keep the stock wastage). It is its own sub-category (Wastage) in Settings. */
-const RESTAURANT_TABS = new Set(["/kitchen/wastage"]);
-
+/* The tabs of one company only (the production schedule, cooking plan, purchase requests and package menus are the catering companies';
+   the Wastage Log is O2 Life's) are left out by useTabVisible while that company is not viewed: see src/lib/companyPages.ts. */
 export function KitchenSubNav() {
   const visible = useTabVisible();
-  const restaurant = useRestaurantView();
-  const includesRestaurant = useIncludesRestaurant();
-  return (
-    <WorkflowTabs
-      groups={GROUPS}
-      show={(tab) => visible(tab.href) && !(restaurant && EVENT_TABS.has(tab.href)) && (includesRestaurant || !RESTAURANT_TABS.has(tab.href))}
-    />
-  );
+  return <WorkflowTabs groups={GROUPS} show={(tab) => visible(tab.href)} />;
 }

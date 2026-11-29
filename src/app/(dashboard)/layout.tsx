@@ -50,7 +50,7 @@ export default async function DashboardLayout({
   return (
     <MobileNavProvider>
       <SectionAccessProvider allowedSections={session.allowedSections}>
-      <RestaurantViewProvider o2Id={o2Id} accessibleIds={accessibleIds} allowedModules={session.allowedModules}>
+      <RestaurantViewProvider o2Id={o2Id} accessibleIds={accessibleIds} allowedModules={session.allowedModules} companies={(companies ?? []).map((c) => ({ id: c.id, name: c.name }))}>
       <LanguageBootstrap profileLanguage={profile?.language ?? null} />
       <SessionGuard />
       <OfflineProvider userId={session.userId} />

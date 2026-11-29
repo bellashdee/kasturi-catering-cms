@@ -39,8 +39,8 @@ const TABS: Tab[] = [
   { href: "/admin", label: "Monthly Costing", match: (p) => p === "/admin" },
 ];
 
-/** Made for catering events and their customers: not shown while O2 Life (the restaurant) is the only company viewed. */
-const EVENT_TABS = new Set(["/finance/event-pnl", "/finance/invoices", "/finance/payment-proofs"]);
+/* Event P&L, Customer Invoices and Payments Received are the catering companies' tabs: useTabVisible leaves them out while O2 Life (the
+   restaurant) is the only company viewed (src/lib/companyPages.ts). */
 /** The restaurant's own tab, after Monthly Costing: sales, raw item cost, labour, utilities and net profit by month (a page of Reports). */
 const BREAKDOWN_TAB: Page = { href: "/reports/monthly-breakdown", label: "Monthly Breakdown", match: (p) => p.startsWith("/reports/monthly-breakdown") };
 
@@ -62,7 +62,7 @@ export function FinanceAdminSubNav() {
   const tabs: Tab[] = restaurant && canOpenReports ? [...TABS.slice(0, costingAt + 1), BREAKDOWN_TAB, ...TABS.slice(costingAt + 1)] : TABS;
   const row = tabs.flatMap((tab) => {
     if ("href" in tab) {
-      if (!visible(tab.href) || (restaurant && EVENT_TABS.has(tab.href))) return [];
+      if (!visible(tab.href)) return [];
       return [{ key: tab.href, label: tab.label, href: tab.href, active: tab.match(pathname, params), pages: [] as Page[] }];
     }
     const pages = tab.pages.filter((page) => visible(page.href));

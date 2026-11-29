@@ -7,7 +7,7 @@ import { MODULES } from "@/lib/constants";
 import { moduleHref } from "@/lib/sections";
 import { withThisMonth } from "@/lib/monthPages";
 import { useAllowedSections, useTabVisible } from "@/components/layout/SectionAccess";
-import { useRestaurantView } from "@/components/layout/RestaurantView";
+import { useCompanyPageShown, useRestaurantView } from "@/components/layout/RestaurantView";
 import { RESTAURANT_MODULE_LABEL } from "@/lib/restaurantView";
 
 const ICONS: Record<string, React.ReactNode> = {
@@ -220,15 +220,14 @@ export function MainDashboardLink() {
 
 /** The links under Main Dashboard: the person's own work first (Priority Centre / My Tasks), then the Bulletin Board. */
 export function TopLinks({ taskLabel = "Priority Centre" }: { taskLabel?: string }) {
-  // the Signature Solution Dashboard (JDT schedule, quotation requests, snack requests); not for the restaurant view
-  const restaurant = useRestaurantView();
-  // the Bulletin Board and the Signature Dashboard can be switched off per person in Settings (Other menu items)
+  // the Bulletin Board and the Signature Dashboard can be switched off per person in Settings (Other menu items); the Signature Dashboard
+  // (JDT schedule, quotation requests, snack requests) is Signature Solution's own page: shown only while it is among the companies viewed
   const visible = useTabVisible();
   return (
     <>
       <NavItem href="/priority-centre" icon="priority" label={taskLabel} />
       {visible("/bulletin") && <NavItem href="/bulletin" icon="bulletin" label="Bulletin Board" />}
-      {!restaurant && visible("/signature-dashboard") && <NavItem href="/signature-dashboard" icon="dashboard" label="Signature Dashboard" />}
+      {visible("/signature-dashboard") && <NavItem href="/signature-dashboard" icon="dashboard" label="Signature Dashboard" />}
     </>
   );
 }
@@ -246,10 +245,13 @@ export function ModuleLinks({ allowedModules, badges = {}, showPayroll = false }
   const visible = useTabVisible();
   // O2 Life is the restaurant (Restoran Bara Ikan Bakar Senibong): no Catering, and the Kitchen opens on its recipes, not on the event schedule
   const restaurant = useRestaurantView();
+  // a module whose opening page belongs to none of the companies viewed is left out (each company has its own modules)
+  const companyShown = useCompanyPageShown();
   const moduleLink = (key: string) => {
     const m = MODULES.find((x) => x.key === key);
     if (!m || !show(key)) return null;
     if (restaurant && key === "kitchen") return <NavItem key={key} href="/kitchen/recipes" icon={key} label={RESTAURANT_MODULE_LABEL[key]} matchPrefixes={["/kitchen"]} badge={badges[key]} />;
+    if (!companyShown(m.href)) return null;
     return <NavItem key={key} href={moduleHref(key, m.href, allowedSections)} icon={key} label={m.label} matchPrefixes={m.matchPrefixes} badge={badges[key]} />;
   };
   const spending = <NavItem href="/spending" icon="petty-cash" label="Company Spending" matchPrefixes={["/spending"]} />;
