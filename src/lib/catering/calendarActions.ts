@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { recordAudit } from "@/lib/audit";
 import { runAction, type ActionResult } from "@/lib/actionResult";
-import { updateEventStatus } from "@/lib/catering/actions";
+import { changeEventStatus, updateEventStatus } from "@/lib/catering/actions";
+import { EVENT_STATUS_LABEL, EVENT_TYPE_LABEL } from "@/lib/catering/constants";
 import { validateTimes } from "@/lib/catering/validation";
 import type { Database } from "@/lib/supabase/types";
 
@@ -40,7 +41,22 @@ export type QuickEditInput = {
   location: string;
   /** the guests of the day / event; ignored for an entry that has two service types (edited in the full form) */
   pax: number | null;
+  /** the amend panel of the Events list: the other main details of a one-day event (each left out = unchanged) */
+  extra?: AmendExtra;
 };
+
+export type AmendExtra = {
+  customerName?: string;
+  endDate?: string | null;
+  eventType?: string;
+  totalAmount?: number | null;
+  autocountQuotationNo?: string;
+  autocountInvoiceNo?: string;
+  remarks?: string;
+  status?: string;
+};
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const dayTotal = (d: { service_pax: number; second_service_type: string | null; second_service_pax: number | null }) => d.service_pax + (d.second_service_type ? d.second_service_pax ?? 0 : 0);
 
@@ -55,12 +71,20 @@ export async function quickUpdateEvent(input: QuickEditInput): Promise<ActionRes
     if (!name) throw new Error("Enter the event name.");
     if (name.length > 200) throw new Error("The event name is too long.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw new Error("Select the date.");
-    validateTimes({ setupTime: input.setupTime, eventTime: input.eventTime });
+    // the calendar needs both times; the amend panel may leave them empty (an event imported without times)
+    if (input.extra && !input.dayId) {
+      for (const t of [input.setupTime, input.eventTime]) if (t && !TIME_RE.test(t)) throw new Error("Check the times.");
+    } else validateTimes({ setupTime: input.setupTime, eventTime: input.eventTime });
+    const x = input.extra;
+    if (x?.eventType !== undefined && !EVENT_TYPE_LABEL[x.eventType]) throw new Error("Choose the event type.");
+    if (x?.status !== undefined && !EVENT_STATUS_LABEL[x.status]) throw new Error("Choose the status.");
+    if (x?.endDate && (!/^\d{4}-\d{2}-\d{2}$/.test(x.endDate) || x.endDate < input.date)) throw new Error("The end date must be on or after the event date.");
+    if (x?.totalAmount !== undefined && x.totalAmount !== null && !(x.totalAmount >= 0)) throw new Error("Check the amount.");
     if (input.pax !== null && !(Number.isInteger(input.pax) && input.pax >= 1 && input.pax <= 100000)) throw new Error("Enter the pax as a whole number (1 or more).");
 
     const { data: ev, error } = await supabase
       .from("catering_events")
-      .select("id, company_id, event_name, event_date, event_time, setup_time, location, service_type, second_service_type, pax_count")
+      .select("id, company_id, event_name, event_date, event_time, setup_time, location, service_type, second_service_type, pax_count, status, customer_id, total_amount")
       .eq("id", input.eventId)
       .maybeSingle();
     if (error) throw error;
@@ -104,9 +128,18 @@ export async function quickUpdateEvent(input: QuickEditInput): Promise<ActionRes
         event_name: name,
         location: input.location.trim() || null,
         event_date: input.date,
-        event_time: input.eventTime,
-        setup_time: input.setupTime,
+        event_time: input.eventTime || null,
+        setup_time: input.setupTime || null,
       };
+      if (x) {
+        if (x.customerName !== undefined && x.customerName.trim()) patch.customer_id = await customerIdFor(supabase, ev.company_id, x.customerName.trim());
+        if (x.endDate !== undefined) patch.end_date = x.endDate && x.endDate !== input.date ? x.endDate : null;
+        if (x.eventType !== undefined) patch.event_type = x.eventType;
+        if (x.totalAmount !== undefined) patch.total_amount = x.totalAmount;
+        if (x.autocountQuotationNo !== undefined) patch.autocount_quotation_no = x.autocountQuotationNo.trim() || null;
+        if (x.autocountInvoiceNo !== undefined) patch.autocount_invoice_no = x.autocountInvoiceNo.trim() || null;
+        if (x.remarks !== undefined) patch.remarks = x.remarks.trim() || null;
+      }
       if (input.pax !== null && !ev.second_service_type) {
         patch.pax_count = input.pax;
         if (ev.service_type) patch.service_pax = input.pax;
@@ -115,6 +148,14 @@ export async function quickUpdateEvent(input: QuickEditInput): Promise<ActionRes
       if (evError) throw evError;
       if (!saved || saved.length !== 1) throw new Error("The change was not saved. You may not have permission.");
     }
+
+    // a new status goes through the usual status change (kitchen orders, the date-only checks ...)
+    if (x?.status !== undefined && x.status !== ev.status) {
+      const r = await changeEventStatus(ev.id, x.status);
+      if (!r.ok) throw new Error(`The other changes were saved, but not the status: ${r.error}`);
+    }
+    if (x?.totalAmount !== undefined && Number(ev.total_amount ?? NaN) !== (x.totalAmount ?? NaN))
+      await recordAudit({ companyId: ev.company_id, relatedTable: "catering_events", relatedId: ev.id, action: "amount_amended", previousValue: ev.total_amount === null ? "—" : `RM ${ev.total_amount}`, newValue: x.totalAmount === null ? "—" : `RM ${x.totalAmount}` });
 
     await recordAudit({ companyId: ev.company_id, relatedTable: "catering_events", relatedId: ev.id, action: "calendar_edit", previousValue: before, newValue: `${name} · ${input.date} ${input.eventTime}${input.pax !== null ? ` · ${input.pax} pax` : ""}` });
 
@@ -130,6 +171,16 @@ export async function quickUpdateEvent(input: QuickEditInput): Promise<ActionRes
     refresh(ev.id);
     return { notice };
   }, "Could not save the change. Please try again.");
+}
+
+/** The customer of that name in the company (the same name, any letter case), added when it is a new customer. */
+async function customerIdFor(supabase: Awaited<ReturnType<typeof createClient>>, companyId: string, name: string): Promise<string> {
+  const clean = name.replace(/\s+/g, " ").slice(0, 200);
+  const { data: found } = await supabase.from("customers").select("id").eq("company_id", companyId).ilike("name", clean.replace(/[%_\\]/g, (c) => `\\${c}`)).limit(1);
+  if (found && found.length > 0) return found[0].id;
+  const { data: made, error } = await supabase.from("customers").insert({ company_id: companyId, name: clean }).select("id").single();
+  if (error) throw new Error(`Could not add the customer "${clean}".`);
+  return made.id;
 }
 
 /** Cancels an event (it stays in the system as Cancelled). Returns the status it had, so Undo can put it back. */

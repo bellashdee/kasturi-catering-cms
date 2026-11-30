@@ -55,11 +55,17 @@ export default async function CateringPage({
   const listed = await listEvents(supabase, targetCompanyIds, undefined, month);
   // the event reference (EV-...) of each listed event, for the search and the sort
   const { data: refs } = listed.length
-    ? await supabase.from("catering_events").select("id, event_reference, autocount_invoice_no").in("id", listed.map((e) => e.id))
-    : { data: [] as { id: string; event_reference: string | null; autocount_invoice_no: string | null }[] };
-  const refOf = new Map((refs ?? []).map((r) => [r.id, r.event_reference]));
-  const autocountOf = new Map((refs ?? []).map((r) => [r.id, r.autocount_invoice_no]));
-  const loaded = listed.map((e) => ({ ...e, event_reference: refOf.get(e.id) ?? null, autocount_invoice_no: autocountOf.get(e.id) ?? null }));
+    ? await supabase.from("catering_events").select("id, event_reference, autocount_invoice_no, autocount_quotation_no, remarks").in("id", listed.map((e) => e.id))
+    : { data: [] as { id: string; event_reference: string | null; autocount_invoice_no: string | null; autocount_quotation_no: string | null; remarks: string | null }[] };
+  const refOf = new Map((refs ?? []).map((r) => [r.id, r]));
+  const loaded = listed.map((e) => {
+    const r = refOf.get(e.id);
+    return { ...e, event_reference: r?.event_reference ?? null, autocount_invoice_no: r?.autocount_invoice_no ?? null, autocount_quotation_no: r?.autocount_quotation_no ?? null, remarks: r?.remarks ?? null };
+  });
+  // the customers of each company, offered when the customer of an event is amended
+  const { data: customerRows } = await supabase.from("customers").select("company_id, name").in("company_id", targetCompanyIds).order("name").limit(5000);
+  const customersOf = new Map<string, string[]>();
+  for (const c of customerRows ?? []) customersOf.set(c.company_id, [...(customersOf.get(c.company_id) ?? []), c.name]);
   const has = (value: string | null | undefined, part: string | undefined) => !part || (value ?? "").toLowerCase().includes(part.trim().toLowerCase());
   const events = sortBy(
     loaded.filter((e) => (has(e.event_name, q) || has(e.event_reference, q)) && has(e.customers?.name, sp.customer) && (!sp.status || e.status === sp.status)),
@@ -204,10 +210,21 @@ export default async function CateringPage({
               </Link>
               <div className="px-5 pb-3">
                 <CalendarEntryActions
-                  key={`${e.id}:${e.event_date}:${e.event_time}:${e.setup_time}:${e.pax_count}:${e.status}`}
+                  key={`${e.id}:${e.event_date}:${e.event_time}:${e.setup_time}:${e.pax_count}:${e.status}:${e.total_amount}:${e.customers?.name}:${e.event_type}:${e.end_date}:${e.autocount_invoice_no}:${e.autocount_quotation_no}`}
                   entry={{ kind: "event", eventId: e.id, requestId: null, dayId: null, status: e.status, eventName: e.event_name, date: e.event_date, eventTime: e.event_time ? e.event_time.slice(0, 5) : "", setupTime: e.setup_time ? e.setup_time.slice(0, 5) : "", venue: e.location, pax: e.pax_count ?? 0, twoServices: !!e.second_service_type }}
                   canDelete={adminCompanyIds.has(e.company_id)}
                   canQuickEdit={(e.catering_event_days ?? []).length === 0}
+                  amend={{
+                    customerName: e.customers?.name ?? "",
+                    endDate: e.end_date ?? "",
+                    eventType: e.event_type,
+                    totalAmount: e.total_amount != null ? String(e.total_amount) : "",
+                    autocountQuotationNo: e.autocount_quotation_no ?? "",
+                    autocountInvoiceNo: e.autocount_invoice_no ?? "",
+                    remarks: e.remarks ?? "",
+                    status: e.status,
+                  }}
+                  customerOptions={customersOf.get(e.company_id) ?? []}
                   query={query}
                 />
               </div>
