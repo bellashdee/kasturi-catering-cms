@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
-import type { EventDay } from "@/lib/catering/days";
+import type { EventDay, SecondChoice } from "@/lib/catering/days";
 
 type DB = SupabaseClient<Database>;
 
@@ -63,6 +63,7 @@ export function toEventDays(rows: Awaited<ReturnType<typeof listEventDays>>): Ev
     menuDetails: d.menu_details ?? "",
     pricePerPax: d.price_per_pax !== null ? Number(d.price_per_pax) : undefined,
     remarks: d.remarks ?? "",
+    secondMenus: Array.isArray(d.second_menus) ? (d.second_menus as unknown as SecondChoice[]) : [],
   }));
 }
 

@@ -6,7 +6,8 @@ import { assertValidAssignee } from "@/lib/driver/assignee";
 import type { Database } from "@/lib/supabase/types";
 import { SALES_AGENTS, isDateOnlyStatus } from "@/lib/catering/constants";
 import { recordAudit } from "@/lib/audit";
-import { dayPax, normalizeMenu, type EventDay } from "@/lib/catering/days";
+import { dayAmount, dayPax, normalizeMenu, secondMenusOf, type EventDay, type SecondChoice } from "@/lib/catering/days";
+import { MEAL_TYPE_LABEL, SERVICE_TYPE_LABEL } from "@/lib/catering/constants";
 import { validateDays, validateServiceDetails, validateTimes } from "@/lib/catering/validation";
 import { runAction, type ActionResult } from "@/lib/actionResult";
 import type { Json } from "@/lib/supabase/types";
@@ -67,6 +68,8 @@ export type EventInput = {
   days?: EventDay[];
   status: string;
   totalAmount?: number;
+  /** a one-day event's second menus (each with its own menu, pax and price); a many-day event keeps them on its days */
+  secondMenus?: SecondChoice[];
   /** "What the customer needs": the same fields as a quotation request (see customerNeeds.ts). */
   requirements?: RequestRequirements;
   /** The additional requirement answers; null = an older event left unanswered. */
@@ -76,6 +79,51 @@ export type EventInput = {
   /** New Event opened from a quotation request: the request is linked to the new event. */
   fromRequestId?: string;
 };
+
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** The second menus as they are saved: only known meal / service types, whole pax, a price of 0 or more, empty ones left out. */
+function sanitizeSecondMenus(list: SecondChoice[] | undefined): SecondChoice[] {
+  return (list ?? [])
+    .filter((c) => (c.menu ?? "").trim() || (c.pax ?? 0) > 0)
+    .slice(0, 10)
+    .map((c) => ({
+      menu: (c.menu ?? "").trim().slice(0, 5000),
+      pax: Number.isInteger(c.pax) && (c.pax as number) > 0 ? c.pax : undefined,
+      mealTypes: (c.mealTypes ?? []).filter((m) => m in MEAL_TYPE_LABEL),
+      serviceType: c.serviceType && c.serviceType in SERVICE_TYPE_LABEL ? c.serviceType : "",
+      pricePerMeal: typeof c.pricePerMeal === "number" && c.pricePerMeal >= 0 ? c.pricePerMeal : undefined,
+      setupTime: c.setupTime && HHMM.test(c.setupTime) ? c.setupTime : undefined,
+      eventTime: c.eventTime && HHMM.test(c.eventTime) ? c.eventTime : undefined,
+      endTime: c.endTime && HHMM.test(c.endTime) ? c.endTime : undefined,
+      sessionName: c.sessionName?.slice(0, 120),
+      paxBreakdown: c.paxBreakdown?.slice(0, 100),
+      deliveryDate: c.deliveryDate,
+      deliveryTime: c.deliveryTime,
+      deliveryLocation: c.deliveryLocation?.slice(0, 300),
+      deliveryInstructions: c.deliveryInstructions?.slice(0, 1000),
+      specialInstructions: c.specialInstructions?.slice(0, 1000),
+    }));
+}
+
+/** The amount of the event worked out from its menus: each day's (or the one day's) main menu pax x price plus its second menus. */
+function menusTotal(input: EventInput): number {
+  const days: EventDay[] =
+    (input.days ?? []).length > 0
+      ? (input.days as EventDay[])
+      : [
+          {
+            dayDate: input.eventDate,
+            mealTypes: input.mealTypes ?? [],
+            serviceType: input.serviceType ?? "",
+            servicePax: input.servicePax,
+            secondServiceType: input.secondServiceType,
+            secondServicePax: input.secondServicePax,
+            pricePerPax: input.pricePerPax,
+            secondMenus: input.secondMenus ?? [],
+          },
+        ];
+  return Math.round(days.reduce((t, d) => t + dayAmount(d), 0) * 100) / 100;
+}
 
 /** The customer needs columns, checked; an event edited from before the answers were kept may leave the additional requirement empty. */
 function needsColumns(input: EventInput, allowUnanswered: boolean) {
@@ -118,6 +166,7 @@ function singleDayColumns(input: Partial<EventInput>) {
     event_details: input.eventDetails?.trim() || null,
     remarks: input.remarks?.trim() || null,
     price_per_pax: input.pricePerPax ?? null,
+    second_menus: sanitizeSecondMenus(input.secondMenus) as unknown as Json,
   };
 }
 
@@ -165,6 +214,7 @@ function dayRows(companyId: string, eventId: string, input: EventInput) {
     menu_details: clean(normalizeMenu(d.menuDetails)),
     price_per_pax: d.pricePerPax ?? null,
     remarks: clean(d.remarks),
+    second_menus: sanitizeSecondMenus(secondMenusOf(d)) as unknown as Json,
     sort_order: i,
   }));
 }
@@ -212,7 +262,7 @@ async function createEventWork(input: EventInput): Promise<{ id: string }> {
       ...eventColumns(input),
       ...needs,
       status: input.status as EventStatus,
-      total_amount: input.totalAmount ?? null,
+      total_amount: input.totalAmount ?? (menusTotal(input) > 0 ? menusTotal(input) : null),
     })
     .select("id")
     .single();
@@ -285,6 +335,11 @@ async function updateEventWork(eventId: string, input: EventInput) {
   if (existingError) throw existingError;
   // an event that already has answers must keep them answered; an older one may stay unanswered
   const needs = needsColumns(input, existing.additional === null);
+  // the amount follows the menus (main pax x price + the second menus); an event with a quotation keeps the quotation's amount, and
+  // an event whose menus have no price keeps the amount it had (an edit never empties it)
+  const { count: quotationCount } = await supabase.from("quotations").select("id", { count: "exact", head: true }).eq("catering_event_id", eventId);
+  const fromMenus = input.totalAmount ?? menusTotal(input);
+  const totalAfterEdit = (quotationCount ?? 0) > 0 || !(fromMenus > 0) ? existing.total_amount : fromMenus;
 
   const { error } = await supabase
     .from("catering_events")
@@ -298,7 +353,7 @@ async function updateEventWork(eventId: string, input: EventInput) {
       special_requirements: input.specialRequirements || null,
       ...eventColumns(input),
       ...needs,
-      total_amount: input.totalAmount ?? null,
+      total_amount: totalAfterEdit,
     })
     .eq("id", eventId);
   if (error) throw error;

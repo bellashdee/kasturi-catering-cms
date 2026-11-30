@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createEvent, updateEvent, type EventInput } from "@/lib/catering/actions";
 import { ACTIVE_SALES_AGENTS, eventTypeOptions, isDateOnlyStatus } from "@/lib/catering/constants";
-import { dayAmount, dayPax, normalizeMenu, type EventDay } from "@/lib/catering/days";
-import { withSecondMenusInRemarks } from "@/lib/catering/quotationRequest";
+import { dayAmount, dayPax, normalizeMenu, secondMenusOf, type EventDay } from "@/lib/catering/days";
+import { sessionExtrasLines } from "@/lib/catering/quotationRequest";
 import { emptyCustomerNeeds, extraItemsOf, type CustomerNeedsValue } from "@/lib/catering/customerNeeds";
 import { hasPackagePrice } from "@/lib/kitchen/packages/format";
 import { EventDaysEditor, emptyDay } from "@/components/catering/EventDaysEditor";
@@ -46,6 +46,7 @@ function dayFromEvent(initial: Partial<EventInput> | undefined): EventDay {
     secondServicePax: initial?.secondServicePax,
     menuDetails: initial?.menuDescription,
     pricePerPax: initial?.pricePerPax,
+    secondMenus: initial?.secondMenus ?? [],
   };
 }
 
@@ -167,10 +168,19 @@ export function EventForm({
           secondServicePax: only.secondServicePax,
           pricePerPax: only.pricePerPax,
           menuDescription: normalizeMenu(only.menuDetails),
-          remarks: [withSecondMenusInRemarks(only).remarks, needs.remarks].filter(Boolean).join("\n\n"),
+          // the second menus are kept as menus (with their pax and price, counted in the amount), not written into the remarks
+          secondMenus: secondMenusOf(only),
+          remarks: [only.remarks, sessionExtrasLines(only).join("\n"), needs.remarks].filter(Boolean).join("\n\n"),
           days: [],
         }
-      : { ...withNeeds, eventDate: days[0].dayDate, endTime: days[days.length - 1].endTime, packageMenuId: undefined, menuDescription: "", days: days.map(withSecondMenusInRemarks) };
+      : {
+          ...withNeeds,
+          eventDate: days[0].dayDate,
+          endTime: days[days.length - 1].endTime,
+          packageMenuId: undefined,
+          menuDescription: "",
+          days: days.map((d) => ({ ...d, secondChoice: undefined, secondMenus: secondMenusOf(d), remarks: [d.remarks, sessionExtrasLines(d).join("\n")].filter(Boolean).join("\n\n") || undefined })),
+        };
 
     // the answers are kept in their own fields, the same as a quotation request; the official quotation is made in AutoCount
     const result = eventId ? await updateEvent(eventId, payload) : await createEvent(payload);

@@ -25,7 +25,9 @@ import {
 } from "@/lib/catering/constants";
 import { formatCurrency, formatMalaysiaDateTime, formatPrice, formatTime12 } from "@/lib/format";
 import { AmountOrigin } from "@/components/shared/AmountOrigin";
-import { dayAmount, dayPax, menuRows } from "@/lib/catering/days";
+import { dayAmount, dayPax, secondMenuAmount, type SecondChoice } from "@/lib/catering/days";
+import { MenuPoints } from "@/components/catering/MenuPoints";
+import { SecondMenusView } from "@/components/catering/SecondMenusView";
 import { additionalRows } from "@/lib/catering/quotationRequest";
 import { NEEDS_LABEL, eventNeeds } from "@/lib/catering/customerNeeds";
 import { CustomerNeedsView } from "@/components/catering/CustomerNeedsView";
@@ -43,17 +45,6 @@ import { DELIVERY_STATUS_LABEL } from "@/lib/driver/constants";
 import { RemoveAssignmentButton } from "@/components/catering/RemoveAssignmentButton";
 import { EventMenuFromPdf } from "@/components/catering/EventMenuFromPdf";
 import { DocumentViewLink } from "@/components/shared/DocumentViewLink";
-
-/** A menu as numbered points, one menu item on each line (a "-", "•" or "1." typed in front of an item is not repeated). */
-function MenuPoints({ text, className = "" }: { text: string; className?: string }) {
-  return (
-    <ol className={`list-decimal space-y-0.5 pl-5 ${className}`}>
-      {menuRows(text).map((item, i) => (
-        <li key={i}>{item.replace(/^(?:[-–•*]|\d+[.)])\s+/, "")}</li>
-      ))}
-    </ol>
-  );
-}
 
 function toDeliveryInitial(d: { scheduled_time: string | null; vehicle_id: string | null; driver_id: string | null; delivery_vendor_id: string | null; notes: string | null }) {
   return { scheduled_time: d.scheduled_time, vehicle_id: d.vehicle_id, driver_id: d.driver_id, delivery_vendor_id: d.delivery_vendor_id, notes: d.notes };
@@ -81,6 +72,9 @@ export default async function EventDetailPage({
   const query = requestedId ? `?company=${requestedId}` : "";
 
   const supabase = await createClient();
+  // opening it reads the "amended by …" notifications about it (bell / Priority Centre)
+  if (session && /^[0-9a-f-]{36}$/i.test(id))
+    await supabase.from("priority_notifications").update({ read_at: new Date().toISOString() }).eq("user_id", session.userId).eq("item_type", "event_amended").eq("item_id", id).is("read_at", null);
 
   let event;
   try {
@@ -97,6 +91,10 @@ export default async function EventDetailPage({
 
   const dayRowsData = await listEventDays(supabase, id);
   const eventDays = toEventDays(dayRowsData);
+  // a one-day event's second menus (a many-day event keeps them on its days) and its main menu amount
+  const eventSecondMenus: SecondChoice[] = eventDays.length === 0 && Array.isArray(event.second_menus) ? (event.second_menus as unknown as SecondChoice[]) : [];
+  const mainPax = (event.service_pax ?? 0) + (event.second_service_type ? event.second_service_pax ?? 0 : 0);
+  const mainAmount = Math.round(mainPax * Number(event.price_per_pax ?? 0) * 100) / 100;
   const [quotations, costing, staff, eventEquipment, companyEquipment, deliveries, employeesRes, vehiclesRes] = await Promise.all([
     listQuotationsForEvent(supabase, id),
     getCosting(supabase, id),
@@ -280,6 +278,7 @@ export default async function EventDetailPage({
                   </span>
                 </div>
                 {d.menuDetails && <MenuPoints text={d.menuDetails} className="mt-1 text-text-secondary" />}
+                <SecondMenusView menus={d.secondMenus ?? []} />
                 {d.remarks && <div className="mt-1 whitespace-pre-line text-xs text-text-muted">Remarks: {d.remarks}</div>}
               </div>
             ))}
@@ -320,12 +319,25 @@ export default async function EventDetailPage({
         </div>
       )}
 
-      {(event.menu_description || event.special_requirements) && (
+      {(event.menu_description || event.special_requirements || eventSecondMenus.length > 0) && (
         <div className="grid grid-cols-2 gap-4">
-          {event.menu_description && (
+          {(event.menu_description || eventSecondMenus.length > 0) && (
             <div className="rounded-xl border border-border bg-surface p-4 text-[13px] shadow-sm">
-              <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-text-muted">Menu details</div>
-              <MenuPoints text={event.menu_description} />
+              <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-text-muted">
+                <span>Menu details</span>
+                {mainPax > 0 && event.price_per_pax !== null && (
+                  <span className="ml-auto normal-case tracking-normal text-[12.5px] font-semibold text-text">
+                    {mainPax} pax × {formatPrice(Number(event.price_per_pax))} = {formatPrice(mainAmount)}
+                  </span>
+                )}
+              </div>
+              {event.menu_description && <MenuPoints text={event.menu_description} />}
+              <SecondMenusView menus={eventSecondMenus} />
+              {eventSecondMenus.length > 0 && (
+                <div className="mt-2 border-t border-border pt-2 text-right text-[12.5px] font-bold text-text">
+                  Total from menus: {formatPrice(mainAmount + eventSecondMenus.reduce((t, c) => t + secondMenuAmount(c), 0))}
+                </div>
+              )}
             </div>
           )}
           {event.special_requirements && (

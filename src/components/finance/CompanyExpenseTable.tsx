@@ -146,7 +146,7 @@ export function CompanyExpenseTable({ rows, categories }: { rows: ExpenseListRow
         </div>
       )}
 
-      <div className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_15rem] gap-3 border-b border-border bg-surface-alt px-5 py-3 text-[11px] font-bold uppercase tracking-wide text-text-muted">
+      <div className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,0.85fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(9.5rem,11rem)] gap-3 border-b border-border bg-surface-alt px-5 py-3 text-[11px] font-bold uppercase tracking-wide text-text-muted">
         <div>Date</div>
         <div>From</div>
         <div>Category</div>
@@ -157,7 +157,7 @@ export function CompanyExpenseTable({ rows, categories }: { rows: ExpenseListRow
         <div>Action</div>
       </div>
       {rows.map((e) => (
-        <div key={`${e.source}-${e.id}`} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1.4fr)_15rem] items-center gap-3 border-b border-border px-5 py-3 text-[13.5px] last:border-b-0">
+        <div key={`${e.source}-${e.id}`} className="grid grid-cols-[minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,0.85fr)_minmax(0,0.8fr)_minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(9.5rem,11rem)] items-center gap-3 border-b border-border px-5 py-3 text-[13.5px] last:border-b-0">
           <div className="text-text-secondary">{e.expenseDate}</div>
           <div>
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${e.source === "Company Expenses" ? "bg-surface-alt text-text-secondary" : "bg-info-bg text-primary"}`}>{e.source}</span>
@@ -180,13 +180,13 @@ export function CompanyExpenseTable({ rows, categories }: { rows: ExpenseListRow
             {e.notes ? ` · ${e.notes}` : ""}
           </div>
           {e.source === "Company Expenses" ? (
-            <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <Select
                 aria-label="Mark as credit note or debit note"
                 value={e.note ?? ""}
                 disabled={pending}
                 onChange={(ev) => mark(e, ev.target.value)}
-                className="h-8 rounded-md border border-border-strong bg-surface px-1.5 text-[12px] font-semibold text-text"
+                className="h-8 w-full rounded-md border border-border-strong bg-surface px-1.5 text-[12px] font-semibold text-text"
               >
                 <option value="">Mark…</option>
                 <option value="credit_note">Credit Note</option>

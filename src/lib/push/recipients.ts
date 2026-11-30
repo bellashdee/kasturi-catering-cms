@@ -107,6 +107,13 @@ export async function planPush(event: PushEvent): Promise<Plan> {
       return { userIds: without(ids, r.created_by), payload: { title: str(r.title) || "Bulletin Board", body: str(r.body).slice(0, 140), url: "/bulletin", tag: `bulletin-${str(r.id)}` } };
     }
 
+    case "amendment": {
+      // an event / quotation request amended by somebody else: the database already chose who is told (Ms. Nabilah) and wrote the text
+      const ids = Array.isArray(r.user_ids) ? (r.user_ids as unknown[]).map(str).filter(Boolean) : [];
+      if (ids.length === 0) return null;
+      return { userIds: ids, payload: { title: str(r.title) || "Amended", body: str(r.body), url: str(r.url) || "/catering", tag: str(r.tag) || "amendment" } };
+    }
+
     default:
       return null;
   }

@@ -36,10 +36,11 @@ export async function getReminders(companyId: string | null): Promise<RemindersR
     // reminders of Madam Penny's Priority Centre (tasks, supplier payments, approvals): created when due, shown until read
     try {
       await syncPriorityNotifications(supabase, session);
-      const { data: notes } = await supabase.from("priority_notifications").select("id, severity, title, body, href, created_at").eq("user_id", session.userId).is("read_at", null).order("created_at", { ascending: false }).limit(30);
+      const { data: notes } = await supabase.from("priority_notifications").select("id, severity, title, body, href, created_at, item_type").eq("user_id", session.userId).is("read_at", null).order("created_at", { ascending: false }).limit(30);
       const rank = { danger: 0, warning: 1, info: 2 } as const;
       const mine: Reminder[] = (notes ?? [])
-        .map((n) => ({ severity: n.severity as Reminder["severity"], title: n.title, meta: n.body ? `Priority Centre · ${n.body}` : "Priority Centre", href: n.href ?? "/priority-centre" }))
+        // an amendment by somebody else (event / quotation request) shows what changed; the rest come from the Priority Centre
+        .map((n) => ({ severity: n.severity as Reminder["severity"], title: n.title, meta: n.item_type.endsWith("_amended") ? n.body ?? "" : n.body ? `Priority Centre · ${n.body}` : "Priority Centre", href: n.href ?? "/priority-centre" }))
         .sort((a, b) => rank[a.severity] - rank[b.severity]);
       items.unshift(...mine);
     } catch (err) {

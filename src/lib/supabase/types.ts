@@ -440,6 +440,7 @@ export type Database = {
       }
       catering_event_days: {
         Row: {
+          second_menus: Json
           catering_event_id: string
           company_id: string
           created_at: string
@@ -458,6 +459,7 @@ export type Database = {
           sort_order: number
         }
         Insert: {
+          second_menus?: Json
           catering_event_id: string
           company_id: string
           created_at?: string
@@ -476,6 +478,7 @@ export type Database = {
           sort_order?: number
         }
         Update: {
+          second_menus?: Json
           catering_event_id?: string
           company_id?: string
           created_at?: string
@@ -526,6 +529,7 @@ export type Database = {
       }
       catering_events: {
         Row: {
+          second_menus: Json
           end_time: string | null
           event_address: string | null
           autocount_quotation_no: string | null
@@ -567,6 +571,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          second_menus?: Json
           end_time?: string | null
           event_address?: string | null
           autocount_quotation_no?: string | null
@@ -608,6 +613,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          second_menus?: Json
           end_time?: string | null
           event_address?: string | null
           autocount_quotation_no?: string | null

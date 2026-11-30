@@ -33,6 +33,9 @@ export default async function QuotationRequestPage({ params, searchParams }: { p
   if (allowed !== true) notFound();
 
   const { id } = await params;
+  // opening it reads the "amended by …" notifications about it (bell / Priority Centre)
+  if (session && /^[0-9a-f-]{36}$/i.test(id))
+    await supabase.from("priority_notifications").update({ read_at: new Date().toISOString() }).eq("user_id", session.userId).eq("item_type", "quotation_request_amended").eq("item_id", id).is("read_at", null);
   const { company } = await searchParams;
   const query = company ? `?company=${company}` : "";
 

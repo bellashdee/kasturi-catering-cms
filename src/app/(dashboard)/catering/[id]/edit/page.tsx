@@ -4,7 +4,7 @@ import { getSessionContext } from "@/lib/auth";
 import { getEvent, listEventDays, toEventDays } from "@/lib/catering/queries";
 import { EventForm } from "@/components/catering/EventForm";
 import { eventNeeds, needsFormValue } from "@/lib/catering/customerNeeds";
-import type { EventDay } from "@/lib/catering/days";
+import type { EventDay, SecondChoice } from "@/lib/catering/days";
 
 type PackageRow = { id: string; name: string; price_per_pax: number; minimum_pax: number; company_id: string; package_menu_items: { meal_type: string; item_name: string; sort_order: number }[] };
 
@@ -88,6 +88,7 @@ export default async function EditEventPage({ params, searchParams }: { params: 
             servicePax: event.service_pax ?? undefined,
             secondServiceType: event.second_service_type ?? "",
             secondServicePax: event.second_service_pax ?? undefined,
+            secondMenus: Array.isArray(event.second_menus) ? (event.second_menus as unknown as SecondChoice[]) : [],
             eventDetails: event.event_details ?? "",
             remarks: [event.remarks, filledFrom?.remarks].filter(Boolean).join("\n\n"),
             status: event.status,
