@@ -122,7 +122,9 @@ function menusTotal(input: EventInput): number {
             secondMenus: input.secondMenus ?? [],
           },
         ];
-  return Math.round(days.reduce((t, d) => t + dayAmount(d), 0) * 100) / 100;
+  // extra charges with a price (e.g. "Additional requirements" RM250) count too
+  const extras = sanitizeExtras(input.extraItems).reduce((t, x) => t + (x.quantity ?? 0) * (x.unitPrice ?? 0), 0);
+  return Math.round((days.reduce((t, d) => t + dayAmount(d), 0) + extras) * 100) / 100;
 }
 
 /** The customer needs columns, checked; an event edited from before the answers were kept may leave the additional requirement empty. */
@@ -337,9 +339,14 @@ async function updateEventWork(eventId: string, input: EventInput) {
   const needs = needsColumns(input, existing.additional === null);
   // the amount follows the menus (main pax x price + the second menus); an event with a quotation keeps the quotation's amount, and
   // an event whose menus have no price keeps the amount it had (an edit never empties it)
-  const { count: quotationCount } = await supabase.from("quotations").select("id", { count: "exact", head: true }).eq("catering_event_id", eventId);
+  // an event with an AutoCount invoice keeps the invoice's amount too
+  const [{ count: quotationCount }, { count: invoiceCount }] = await Promise.all([
+    supabase.from("quotations").select("id", { count: "exact", head: true }).eq("catering_event_id", eventId),
+    supabase.from("customer_invoices").select("id", { count: "exact", head: true }).eq("catering_event_id", eventId),
+  ]);
+  const invoiced = (invoiceCount ?? 0) > 0 || !!(input.autocountInvoiceNo?.trim() || existing.autocount_invoice_no);
   const fromMenus = input.totalAmount ?? menusTotal(input);
-  const totalAfterEdit = (quotationCount ?? 0) > 0 || !(fromMenus > 0) ? existing.total_amount : fromMenus;
+  const totalAfterEdit = input.totalAmount === undefined && ((quotationCount ?? 0) > 0 || invoiced || !(fromMenus > 0)) ? existing.total_amount : fromMenus;
 
   const { error } = await supabase
     .from("catering_events")
