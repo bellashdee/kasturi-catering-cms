@@ -339,14 +339,11 @@ async function updateEventWork(eventId: string, input: EventInput) {
   const needs = needsColumns(input, existing.additional === null);
   // the amount follows the menus (main pax x price + the second menus); an event with a quotation keeps the quotation's amount, and
   // an event whose menus have no price keeps the amount it had (an edit never empties it)
-  // an event with an AutoCount invoice keeps the invoice's amount too
-  const [{ count: quotationCount }, { count: invoiceCount }] = await Promise.all([
-    supabase.from("quotations").select("id", { count: "exact", head: true }).eq("catering_event_id", eventId),
-    supabase.from("customer_invoices").select("id", { count: "exact", head: true }).eq("catering_event_id", eventId),
-  ]);
-  const invoiced = (invoiceCount ?? 0) > 0 || !!(input.autocountInvoiceNo?.trim() || existing.autocount_invoice_no);
+  const { count: quotationCount } = await supabase.from("quotations").select("id", { count: "exact", head: true }).eq("catering_event_id", eventId);
+  // every menu counts: the amount is all the menus (main + second menus + priced extra charges). It is kept as it was only when
+  // the event has a quotation made in the system, or when the menus have no price yet (an edit never empties it).
   const fromMenus = input.totalAmount ?? menusTotal(input);
-  const totalAfterEdit = input.totalAmount === undefined && ((quotationCount ?? 0) > 0 || invoiced || !(fromMenus > 0)) ? existing.total_amount : fromMenus;
+  const totalAfterEdit = input.totalAmount === undefined && ((quotationCount ?? 0) > 0 || !(fromMenus > 0)) ? existing.total_amount : fromMenus;
 
   const { error } = await supabase
     .from("catering_events")

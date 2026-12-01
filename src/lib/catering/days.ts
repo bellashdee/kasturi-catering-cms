@@ -70,6 +70,16 @@ export function dayPax(day: Pick<EventDay, "servicePax" | "secondServiceType" | 
   return (day.servicePax ?? 0) + (day.secondServiceType ? day.secondServicePax ?? 0 : 0);
 }
 
+/** The pax of the second menus of a day. */
+export function daySecondMenusPax(day: { secondMenus?: SecondChoice[]; secondChoice?: SecondChoice }): number {
+  return secondMenusOf(day).reduce((t, c) => t + (c.pax ?? 0), 0);
+}
+
+/** Everybody served on a day: the main menu pax plus the second menus pax. */
+export function dayTotalPax(day: EventDay): number {
+  return dayPax(day) + daySecondMenusPax(day);
+}
+
 /** The amount of the main menu of a day: its pax x the price per pax. */
 export function dayMainAmount(day: EventDay): number {
   return Math.round(dayPax(day) * (day.pricePerPax ?? 0) * 100) / 100;

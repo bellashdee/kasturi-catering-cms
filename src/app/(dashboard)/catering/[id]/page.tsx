@@ -28,6 +28,9 @@ import { AmountOrigin } from "@/components/shared/AmountOrigin";
 import { dayAmount, dayPax, secondMenuAmount, type SecondChoice } from "@/lib/catering/days";
 import { MenuPoints } from "@/components/catering/MenuPoints";
 import { SecondMenusView } from "@/components/catering/SecondMenusView";
+import { ServingSummaryCard } from "@/components/catering/ServingSummaryCard";
+import { servingSummary, summaryDays } from "@/lib/catering/servingSummary";
+import type { ExtraItem } from "@/lib/catering/quotationRequest";
 import { additionalRows } from "@/lib/catering/quotationRequest";
 import { NEEDS_LABEL, eventNeeds } from "@/lib/catering/customerNeeds";
 import { CustomerNeedsView } from "@/components/catering/CustomerNeedsView";
@@ -121,7 +124,13 @@ export default async function EventDetailPage({
   const employees = employeesRes.data ?? [];
   const deliveryPersons = await listDeliveryPersons(supabase, [event.company_id]);
   const vehicles = vehiclesRes.data ?? [];
-  const revenue = event.total_amount ?? 0;
+  // every menu counts: the pax and the revenue are all the menus (main + second menus) and the priced extra charges
+  const summary = servingSummary(summaryDays(event, eventDays), (event.extra_items as unknown as ExtraItem[] | null) ?? []);
+  const { data: invoiceRows } = await supabase.from("customer_invoices").select("invoice_number, amount, status").eq("catering_event_id", id);
+  const realInvoices = (invoiceRows ?? []).filter((i) => !["draft", "pending_review"].includes(i.status ?? ""));
+  const invoice = realInvoices.length > 0 ? { numbers: realInvoices.map((i) => i.invoice_number).join(", "), amount: Math.round(realInvoices.reduce((t, i) => t + Number(i.amount ?? 0), 0) * 100) / 100 } : null;
+  const revenue = summary.totalAmount > 0 ? summary.totalAmount : event.total_amount ?? 0;
+  const totalPax = summary.totalPax > 0 ? summary.totalPax : event.pax_count;
 
   return (
     <div className="flex flex-col gap-5">
@@ -172,8 +181,9 @@ export default async function EventDetailPage({
 
       <div className="grid grid-cols-4 gap-4">
         <div className="rounded-xl border border-border bg-surface p-4 shadow-sm">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-text-muted">Pax</div>
-          <div className="mt-1 text-xl font-extrabold text-text">{event.pax_count ?? "—"}</div>
+          <div className="text-[11px] font-bold uppercase tracking-wide text-text-muted">{summary.lines.length > 1 ? "Total pax (all menus)" : "Pax"}</div>
+          <div className="mt-1 text-xl font-extrabold text-text">{totalPax ?? "—"}</div>
+          {summary.byServing.length > 1 && <div className="mt-0.5 text-[11.5px] text-text-secondary">{summary.byServing.map((b) => `${b.serving} ${b.pax}`).join(" · ")}</div>}
         </div>
         <div className="rounded-xl border border-border bg-surface p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wide text-text-muted">Event Type</div>
@@ -188,6 +198,8 @@ export default async function EventDetailPage({
           <div className="mt-1 text-xl font-extrabold text-text">{EVENT_STATUS_LABEL[event.status] ?? event.status}</div>
         </div>
       </div>
+
+      <ServingSummaryCard summary={summary} invoice={invoice} />
 
       {(event.autocount_quotation_no || event.autocount_invoice_no) && (
         <div className="grid grid-cols-4 gap-4">
