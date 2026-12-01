@@ -12,6 +12,7 @@ import { validateDays, validateServiceDetails, validateTimes } from "@/lib/cater
 import { runAction, type ActionResult } from "@/lib/actionResult";
 import type { Json } from "@/lib/supabase/types";
 import type { AdditionalServices, ExtraItem, RequestRequirements } from "@/lib/catering/quotationRequest";
+import { additionalServiceLines } from "@/lib/catering/quotationRequest";
 import { sanitizeAdditional, sanitizeExtras, sanitizeRequirements } from "@/lib/catering/customerNeeds";
 
 type EventStatus = Database["public"]["Enums"]["event_status"];
@@ -122,8 +123,9 @@ function menusTotal(input: EventInput): number {
             secondMenus: input.secondMenus ?? [],
           },
         ];
-  // extra charges with a price (e.g. "Additional requirements" RM250) count too
-  const extras = sanitizeExtras(input.extraItems).reduce((t, x) => t + (x.quantity ?? 0) * (x.unitPrice ?? 0), 0);
+  // revenue = the food menus + the additional requirements: the priced additional services (delivery & equipment handling,
+  // transportation, staff serving, dome sets) and the extra charges
+  const extras = [...additionalServiceLines(input.additional ?? undefined), ...sanitizeExtras(input.extraItems)].reduce((t, x) => t + (x.quantity ?? 0) * (x.unitPrice ?? 0), 0);
   return Math.round((days.reduce((t, d) => t + dayAmount(d), 0) + extras) * 100) / 100;
 }
 

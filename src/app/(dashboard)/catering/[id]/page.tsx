@@ -30,8 +30,8 @@ import { MenuPoints } from "@/components/catering/MenuPoints";
 import { SecondMenusView } from "@/components/catering/SecondMenusView";
 import { ServingSummaryCard } from "@/components/catering/ServingSummaryCard";
 import { servingSummary, summaryDays } from "@/lib/catering/servingSummary";
-import type { ExtraItem } from "@/lib/catering/quotationRequest";
-import { additionalRows } from "@/lib/catering/quotationRequest";
+import type { AdditionalServices, ExtraItem } from "@/lib/catering/quotationRequest";
+import { additionalRows, additionalServiceLines } from "@/lib/catering/quotationRequest";
 import { NEEDS_LABEL, eventNeeds } from "@/lib/catering/customerNeeds";
 import { CustomerNeedsView } from "@/components/catering/CustomerNeedsView";
 import { toEventDays } from "@/lib/catering/queries";
@@ -125,7 +125,11 @@ export default async function EventDetailPage({
   const deliveryPersons = await listDeliveryPersons(supabase, [event.company_id]);
   const vehicles = vehiclesRes.data ?? [];
   // every menu counts: the pax and the revenue are all the menus (main + second menus) and the priced extra charges
-  const summary = servingSummary(summaryDays(event, eventDays), (event.extra_items as unknown as ExtraItem[] | null) ?? []);
+  // revenue = the food menus + the additional requirements (priced additional services and extra charges)
+  const summary = servingSummary(summaryDays(event, eventDays), [
+    ...additionalServiceLines((event.additional as unknown as AdditionalServices | null) ?? undefined).filter((x) => x.unitPrice > 0),
+    ...((event.extra_items as unknown as ExtraItem[] | null) ?? []),
+  ]);
   const { data: invoiceRows } = await supabase.from("customer_invoices").select("invoice_number, amount, status").eq("catering_event_id", id);
   const realInvoices = (invoiceRows ?? []).filter((i) => !["draft", "pending_review"].includes(i.status ?? ""));
   const invoice = realInvoices.length > 0 ? { numbers: realInvoices.map((i) => i.invoice_number).join(", "), amount: Math.round(realInvoices.reduce((t, i) => t + Number(i.amount ?? 0), 0) * 100) / 100 } : null;
