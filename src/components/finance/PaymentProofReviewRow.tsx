@@ -174,6 +174,12 @@ export function PaymentProofReviewRow({
           <button type="button" onClick={cancelEdit} disabled={busy !== null} className="h-10 rounded-lg border border-border-strong bg-surface px-4 text-[14px] font-semibold text-text disabled:opacity-60">
             Cancel
           </button>
+          {hasProof && (
+            <button type="button" onClick={view} disabled={busy !== null} className="h-10 rounded-lg border border-border-strong bg-surface px-4 text-[14px] font-semibold text-text disabled:opacity-60">
+              {busy === "view" ? "Opening..." : "View proof"}
+            </button>
+          )}
+          {hasProof && printDetails && <PrintProofButton proofId={proofId} details={printDetails} variant="button" />}
           {error && <span className="text-[13px] font-semibold text-danger">{error}</span>}
         </div>
       </div>
