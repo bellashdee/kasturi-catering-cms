@@ -365,6 +365,7 @@ export async function updateMyPaymentProof(companySlug: string, id: string, key:
         remarks,
         ...(proofPath ? { proof_path: proofPath, proof_filename: clean(input.proofFilename, 200), proof_mime: clean(input.proofMime, 100) } : {}),
         edited_at: new Date().toISOString(),
+        edited_by: `${input.salesAgent} (sales agent)`,
       })
       .eq("id", id)
       .eq("status", "pending")
@@ -425,7 +426,7 @@ export async function updatePaymentProofDetails(
     const invoice = (found ?? []).find((i) => i.company_id === proof.company_id) ?? (found ?? [])[0];
     const { data: saved, error: saveError } = await supabase
       .from("payment_proof_submissions")
-      .update({ company_id: invoice?.company_id ?? proof.company_id, sales_agent: salesAgent, invoice_number: invoiceNumber, customer_invoice_id: invoice?.id ?? null, payment_date: paymentDate, payment_method: input.paymentMethod, amount: input.amount, reference, remarks, edited_at: new Date().toISOString() })
+      .update({ edited_by: "office", company_id: invoice?.company_id ?? proof.company_id, sales_agent: salesAgent, invoice_number: invoiceNumber, customer_invoice_id: invoice?.id ?? null, payment_date: paymentDate, payment_method: input.paymentMethod, amount: input.amount, reference, remarks, edited_at: new Date().toISOString() })
       .eq("id", proofId)
       .eq("status", "pending")
       .select("id");

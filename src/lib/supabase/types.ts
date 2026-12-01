@@ -4351,6 +4351,7 @@ export type Database = {
       }
       payment_proof_submissions: {
         Row: {
+          edited_by: string | null
           deleted_at: string | null
           deleted_by: string | null
           edit_token_hash: string | null
@@ -4376,6 +4377,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          edited_by?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           edit_token_hash?: string | null
@@ -4401,6 +4403,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          edited_by?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           edit_token_hash?: string | null

@@ -2,8 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { PushPayload } from "@/lib/push/send";
 
+/** Ms. Nabilah: told of every payment a sales agent keys in (and of their changes to it). */
+const NABILAH = "296343b8-f5a1-4226-9d0c-41c75c99bf2a";
 /** Who gets the phone notification of a new quotation request: Ms. Nabilah and Mr. Adlan only. */
-const QUOTATION_REQUEST_NOTIFY = ["296343b8-f5a1-4226-9d0c-41c75c99bf2a", "0cebe546-3d50-44e8-ab51-e23d2082e23d"];
+const QUOTATION_REQUEST_NOTIFY = [NABILAH, "0cebe546-3d50-44e8-ab51-e23d2082e23d"];
 
 type Row = Record<string, unknown>;
 export type PushEvent = { table: string; op: "INSERT" | "UPDATE"; record: Row; old: Row | null };
@@ -77,9 +79,25 @@ export async function planPush(event: PushEvent): Promise<Plan> {
     }
 
     case "payment_proof_submissions": {
-      const ids = [...(await userIdsWithRole(admin, "super_admin")), ...(await userIdsWithRole(admin, "company_admin", str(r.company_id) || null))];
       const invoice = str(r.invoice_number);
-      return { userIds: ids, payload: { title: "Payment proof received", body: `${invoice ? `${invoice} · ` : ""}${rm(r.amount)}${str(r.sales_agent) ? ` · ${str(r.sales_agent)}` : ""}`, url: "/finance/payment-proofs", tag: `proof-${str(r.id)}` } };
+      const agent = str(r.sales_agent);
+      const what = [invoice, rm(r.amount), str(r.remarks), agent].filter(Boolean).join(" · ");
+      const url = "/finance/payment-proofs";
+      if (event.op === "INSERT") {
+        // a sales agent keyed in a payment received: Ms. Nabilah always, and the admins of the company
+        const ids = [...new Set([NABILAH, ...(await userIdsWithRole(admin, "super_admin")), ...(await userIdsWithRole(admin, "company_admin", str(r.company_id) || null))])];
+        return { userIds: ids, payload: { title: `Payment received${agent ? ` from ${agent}` : ""}`, body: `${what} · waiting for your check`, url, tag: `proof-${str(r.id)}` } };
+      }
+      // the sales agent changed or deleted it from the form: Ms. Nabilah is told (changes made by the office are not pushed)
+      const byAgent = /\(sales agent\)$/.test(str(r.edited_by)) || /\(sales agent\)$/.test(str(r.deleted_by));
+      if (!old || !byAgent) return null;
+      if (old.status === "pending" && r.status === "deleted") {
+        return { userIds: [NABILAH], payload: { title: `Payment deleted by ${agent || "the sales agent"}`, body: what, url, tag: `proof-${str(r.id)}` } };
+      }
+      if (r.status === "pending" && old.edited_at !== r.edited_at) {
+        return { userIds: [NABILAH], payload: { title: `Payment changed by ${agent || "the sales agent"}`, body: `${what} · waiting for your check`, url, tag: `proof-${str(r.id)}` } };
+      }
+      return null;
     }
 
     case "quotation_requests": {
