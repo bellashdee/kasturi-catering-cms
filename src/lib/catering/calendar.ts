@@ -97,10 +97,15 @@ export function shiftMonth(iso: string, delta: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-/** The weeks shown by the month grid (Monday first): every date from the Monday before the 1st to the Sunday after the last day. */
+/** The Sunday of the week of a date (the month grid starts its weeks on Sunday, like the JDT match calendar). */
+export function sundayOf(iso: string): string {
+  return addDays(iso, -new Date(`${iso}T00:00:00Z`).getUTCDay());
+}
+
+/** The weeks shown by the month grid (Sunday first): every date from the Sunday before the 1st to the Saturday after the last day. */
 export function monthGrid(iso: string): string[][] {
-  const first = startOfWeek(monthStart(iso));
-  const last = addDays(startOfWeek(monthEnd(iso)), 6);
+  const first = sundayOf(monthStart(iso));
+  const last = addDays(sundayOf(monthEnd(iso)), 6);
   const weeks: string[][] = [];
   for (let d = first; d <= last; d = addDays(d, 7)) weeks.push(Array.from({ length: 7 }, (_, i) => addDays(d, i)));
   return weeks;

@@ -3,6 +3,7 @@ import { EVENT_STATUS_LABEL, JDT_EVENT_TYPE, MEAL_TYPE_LABEL } from "@/lib/cater
 import { addDays, dateLabel, monthGrid, startOfWeek, type CalendarEntry, type CalendarView, type EventPhase } from "@/lib/catering/calendar";
 import { CalendarEntryActions } from "@/components/catering/CalendarEntryActions";
 import { formatTime12 } from "@/lib/format";
+import { JDT_SIDE_STYLE, jdtMatchLabel } from "@/lib/catering/jdtMatch";
 
 const PHASE_STYLE: Record<EventPhase, string> = {
   request: "border-l-[3px] border-dotted border-info bg-info-bg/60 text-text",
@@ -31,6 +32,14 @@ function dateOnlyHeadline(e: CalendarEntry): string {
 const matchDetail = (e: CalendarEntry) => e.eventName.replace(/^JDT Match\s*[–-]\s*/i, "").replace(/^AWAY:\s*/i, "").replace(/\s*\(no catering\)$/i, "");
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** The month grid starts on Sunday, like the JDT match calendar. */
+const MONTH_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** The look of an entry: a JDT match is dark blue (home) or red (away, played in another state); other events by their status. */
+function styleOf(e: CalendarEntry): string {
+  const jdt = e.phase !== "cancelled" ? jdtMatchLabel(e) : null;
+  return jdt ? JDT_SIDE_STYLE[jdt.side] : PHASE_STYLE[e.phase];
+}
 
 type Props = {
   view: CalendarView;
@@ -64,9 +73,21 @@ const mealsText = (e: CalendarEntry) => (e.mealTypes.length > 0 ? `${e.mealTypes
 /** What a date of the month shows for an event: who ordered it, how many pax and how many meals. The full detail opens when the date is pressed. */
 function Chip({ e, eventHref, plain = false }: { e: CalendarEntry; eventHref: Props["eventHref"]; plain?: boolean }) {
   const title = `${e.customerName ? `${e.customerName} · ` : ""}${e.eventName} · ${e.kind === "request" ? "Quotation request" : EVENT_STATUS_LABEL[e.status] ?? e.status} · ${e.pax} pax${e.venue ? ` · ${e.venue}` : ""}`;
-  const className = `block rounded px-1.5 py-1 text-[11.5px] font-semibold leading-tight ${plain ? "" : "hover:opacity-80"} ${PHASE_STYLE[e.phase]}`;
+  const jdt = e.phase !== "cancelled" ? jdtMatchLabel(e) : null;
+  const className = `block rounded px-1.5 py-1 text-[11.5px] font-semibold leading-tight ${plain ? "" : "hover:opacity-80"} ${styleOf(e)}`;
   const detail = [e.pax > 0 ? `${e.pax} pax` : "", mealsText(e), formatTime12(e.eventTime)].filter(Boolean).join(" · ");
-  const body = isDateOnly(e) ? (
+  const body = jdt ? (
+    <span className="block text-center uppercase">
+      <span className="block font-extrabold">{jdt.headline}</span>
+      <span className="block text-[10.5px] font-bold">{jdt.match}</span>
+      {jdt.whenWhere && <span className="block text-[10.5px] font-semibold">{jdt.whenWhere}</span>}
+      {jdt.side === "away" ? (
+        <span className="block text-[9.5px] font-semibold opacity-80">No catering</span>
+      ) : (
+        e.phase !== "confirmed" && <span className="block text-[9.5px] font-semibold opacity-80">Menu &amp; pax pending</span>
+      )}
+    </span>
+  ) : isDateOnly(e) ? (
     <>
       <span className="block truncate">
         <span aria-hidden="true">{PHASE_MARK[e.phase]} </span>
@@ -95,7 +116,7 @@ function Chip({ e, eventHref, plain = false }: { e: CalendarEntry; eventHref: Pr
 
 function EntryCard({ e, eventHref, canDelete, query }: { e: CalendarEntry; eventHref: Props["eventHref"]; canDelete: boolean; query: string }) {
   return (
-    <div className={`rounded-xl px-4 py-3 shadow-sm ${PHASE_STYLE[e.phase]} ${e.phase === "cancelled" ? "" : "border border-border"}`}>
+    <div className={`rounded-xl px-4 py-3 shadow-sm ${styleOf(e)} ${e.phase === "cancelled" ? "" : "border border-border"}`}>
       <Link href={e.kind === "request" ? `/catering/quotation-requests${query}` : eventHref(e.eventId)} className="block hover:opacity-90">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[15px] font-extrabold">{e.customerName && e.customerName.trim().toUpperCase() !== e.eventName.trim().toUpperCase() ? `${e.customerName} — ${e.eventName}` : e.eventName}</span>
@@ -106,7 +127,14 @@ function EntryCard({ e, eventHref, canDelete, query }: { e: CalendarEntry; event
           {e.dayNumber && e.dayCount > 1 && <span className="text-[12px] text-text-muted">{`Day ${e.dayNumber} of ${e.dayCount}`}</span>}
           <span className="ml-auto text-[12px] text-text-muted">{e.companyName}</span>
         </div>
-        {isDateOnly(e) && (
+        {jdtMatchLabel(e) ? (
+          <div className="mt-1.5 text-[13px] font-extrabold uppercase">
+            {jdtMatchLabel(e)!.headline}
+            <span className="ml-2 font-bold">{jdtMatchLabel(e)!.match}</span>
+            {jdtMatchLabel(e)!.whenWhere && <span className="ml-2 font-semibold">{jdtMatchLabel(e)!.whenWhere}</span>}
+            {jdtMatchLabel(e)!.side === "away" && <span className="ml-2 text-[12px] font-semibold normal-case">(played in another state — no catering)</span>}
+          </div>
+        ) : isDateOnly(e) && (
           <div className="mt-1.5 text-[13px] font-bold text-text">
             {dateOnlyHeadline(e)}
             <span className="ml-2 font-semibold text-text-secondary">{matchDetail(e)}</span>
@@ -154,7 +182,7 @@ export function EventCalendarView({ view, date, today, entries, href, eventHref,
       <div className="overflow-x-auto rounded-xl border border-border bg-surface shadow-sm">
         <div className="min-w-[760px]">
           <div className="grid grid-cols-7 border-b border-border bg-surface-alt text-center text-[11px] font-bold uppercase tracking-wide text-text-muted">
-            {WEEKDAYS.map((d) => (
+            {MONTH_WEEKDAYS.map((d) => (
               <div key={d} className="px-2 py-2">
                 {d}
               </div>
@@ -170,10 +198,10 @@ export function EventCalendarView({ view, date, today, entries, href, eventHref,
                     key={d}
                     href={href("day", d)}
                     title="Open this date to see every event of the day"
-                    className={`block min-h-[104px] border-r border-border p-1.5 last:border-r-0 hover:bg-surface-alt ${inMonth ? "" : "bg-surface-alt/60"} ${d === today ? "ring-2 ring-inset ring-primary/60" : ""}`}
+                    className={`block min-h-[116px] border-r border-border p-1.5 last:border-r-0 hover:bg-surface-alt ${inMonth ? "" : "bg-surface-alt/60"} ${d === today ? "ring-2 ring-inset ring-primary/60" : ""}`}
                   >
                     <div className="mb-1 flex items-center justify-between">
-                      <span className={`text-[12px] font-bold ${inMonth ? "text-text" : "text-text-muted"}`}>{Number(d.slice(8))}</span>
+                      <span className={`text-[15px] font-extrabold ${inMonth ? "text-text" : "text-text-muted"}`}>{Number(d.slice(8))}</span>
                       {totalPax(list) > 0 && <span className="text-[10.5px] font-semibold text-text-muted">{`${totalPax(list)} pax`}</span>}
                     </div>
                     <div className="flex flex-col gap-1">

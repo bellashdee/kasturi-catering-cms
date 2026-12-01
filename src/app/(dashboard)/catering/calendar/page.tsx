@@ -156,6 +156,12 @@ export default async function CateringCalendarPage({ searchParams }: { searchPar
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm border-l-[3px] border-dashed border-warning bg-warning-bg/60" /> {PHASE_LABEL.tentative}
         </span>
+        <span className="flex items-center gap-1.5 font-semibold text-blue-900">
+          <span className="inline-block h-3 w-3 rounded-sm border-l-[4px] border-blue-800 bg-blue-50" /> JDT home match (SSI / Larkin)
+        </span>
+        <span className="flex items-center gap-1.5 font-semibold text-red-700">
+          <span className="inline-block h-3 w-3 rounded-sm border-l-[4px] border-red-600 bg-red-50" /> JDT away match (another state — no catering)
+        </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-3 w-3 rounded-sm border-l-[4px] border-blue-600 bg-blue-100" /> {PHASE_LABEL.date}
         </span>
