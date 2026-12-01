@@ -1,5 +1,6 @@
 "use server";
 
+import { createHash, randomBytes } from "node:crypto";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -54,62 +55,81 @@ export async function requestProofUpload(companySlug: string, file: { name: stri
  * Public (no login), step 2: stores the payment proof as "pending". It is matched to the customer invoice by the invoice
  * number (when that number exists for this company); nothing is recorded as a payment until the office approves it.
  */
-export async function submitPaymentProof(companySlug: string, input: PaymentProofInput): Promise<Result & { matched?: boolean }> {
+/** The key that lets the phone that sent a proof change or delete it later; only its fingerprint is stored. */
+const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
+
+/** Checks what the sales agent typed (the same rules for a new proof and a change). */
+async function checkedProof(companyId: string, input: PaymentProofInput) {
+  if (!SALES_AGENTS.includes(input.salesAgent)) throw new Error("Select your name from the sales agent list.");
+  const invoiceNumber = clean(input.invoiceNumber, 100);
+  if (!invoiceNumber) throw new Error("Enter the invoice number.");
+  const paymentDate = confirmedPaymentDate(input.paymentDate || undefined);
+  if (!PAYMENT_METHOD_LABEL[input.paymentMethod]) throw new Error("Select how the customer paid.");
+  if (!(input.amount !== undefined && input.amount > 0)) throw new Error("Enter the amount paid (more than 0).");
+  const amount = input.amount;
+  const reference = clean(input.reference, 200);
+  if (!reference) throw new Error("Enter the reference / receipt number.");
+  const remarks = clean(input.remarks, 1000);
+  if (!remarks || !PAYMENT_REMARK_OPTIONS.includes(remarks)) throw new Error("Select Partial payment, Deposit or Full payment.");
+
+  const admin = createAdminClient();
+  // the receipt / proof is optional; when there is one the file must really be there, and not too big (the browser's word is not enough)
+  let proofPath: string | null = null;
+  if (input.proofPath) {
+    const folder = proofFolder(companyId);
+    if (!input.proofPath.startsWith(`${folder}/`) || input.proofPath.includes("..")) throw new Error("The proof file is not valid. Please upload it again.");
+    const fileName = input.proofPath.slice(folder.length + 1);
+    const { data: found } = await admin.storage.from(BUCKET).list(folder, { search: fileName, limit: 5 });
+    const object = found?.find((f) => f.name === fileName);
+    if (!object) throw new Error("The proof file was not uploaded. Please choose it again.");
+    const size = Number((object.metadata as { size?: number } | null)?.size ?? 0);
+    if (size > PROOF_MAX_BYTES) {
+      await admin.storage.from(BUCKET).remove([input.proofPath]);
+      throw new Error("The proof file must be smaller than 10 MB.");
+    }
+    proofPath = input.proofPath;
+  }
+  const escaped = invoiceNumber.replace(/[\\%_]/g, "\\$&");
+  const { data: invoice } = await admin.from("customer_invoices").select("id").eq("company_id", companyId).ilike("invoice_number", escaped).limit(1).maybeSingle();
+  return { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId: (invoice?.id as string | undefined) ?? null };
+}
+
+/**
+ * Public (no login), step 2: stores the payment proof as "pending". It is matched to the customer invoice by the invoice
+ * number (when that number exists for this company); nothing is recorded as a payment until the office approves it.
+ * Returns an edit key the phone keeps, so the sales agent can change or delete this proof while it waits for review.
+ */
+export async function submitPaymentProof(companySlug: string, input: PaymentProofInput): Promise<Result & { matched?: boolean; id?: string; editKey?: string }> {
   try {
     const company = INTAKE_COMPANIES[companySlug];
     if (!company) throw new Error("This link is not valid.");
     if (input.website?.trim()) return { ok: true, matched: true }; // a bot filled the hidden field
-    if (!SALES_AGENTS.includes(input.salesAgent)) throw new Error("Select your name from the sales agent list.");
-    const invoiceNumber = clean(input.invoiceNumber, 100);
-    if (!invoiceNumber) throw new Error("Enter the invoice number.");
-    const paymentDate = confirmedPaymentDate(input.paymentDate || undefined);
-    if (!PAYMENT_METHOD_LABEL[input.paymentMethod]) throw new Error("Select how the customer paid.");
-    if (!(input.amount !== undefined && input.amount > 0)) throw new Error("Enter the amount paid (more than 0).");
-    const reference = clean(input.reference, 200);
-    if (!reference) throw new Error("Enter the reference / receipt number.");
-    const remarks = clean(input.remarks, 1000);
-    if (!remarks || !PAYMENT_REMARK_OPTIONS.includes(remarks)) throw new Error("Select Partial payment, Deposit or Full payment.");
-
-    const admin = createAdminClient();
-
-    // the receipt / proof is optional; when there is one the file must really be there, and not too big (the browser's word is not enough)
-    let proofPath: string | null = null;
-    if (input.proofPath) {
-      if (!input.proofPath.startsWith(`${proofFolder(company.id)}/`) || input.proofPath.includes("..")) throw new Error("The proof file is not valid. Please upload it again.");
-      const folder = proofFolder(company.id);
-      const fileName = input.proofPath.slice(folder.length + 1);
-      const { data: found } = await admin.storage.from(BUCKET).list(folder, { search: fileName, limit: 5 });
-      const object = found?.find((f) => f.name === fileName);
-      if (!object) throw new Error("The proof file was not uploaded. Please choose it again.");
-      const size = Number((object.metadata as { size?: number } | null)?.size ?? 0);
-      if (size > PROOF_MAX_BYTES) {
-        await admin.storage.from(BUCKET).remove([input.proofPath]);
-        throw new Error("The proof file must be smaller than 10 MB.");
-      }
-      proofPath = input.proofPath;
-    }
+    const { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId } = await checkedProof(company.id, input);
+    const editKey = randomBytes(24).toString("base64url");
 
     const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const { count } = await admin.from("payment_proof_submissions").select("id", { count: "exact", head: true }).eq("company_id", company.id).gte("created_at", since);
     if ((count ?? 0) >= INTAKE_HOURLY_LIMIT) throw new Error("Too many submissions right now. Please try again in a while.");
 
-    const escaped = invoiceNumber.replace(/[\\%_]/g, "\\$&");
-    const { data: invoice } = await admin.from("customer_invoices").select("id").eq("company_id", company.id).ilike("invoice_number", escaped).limit(1).maybeSingle();
-
-    const { error } = await admin.from("payment_proof_submissions").insert({
-      company_id: company.id,
-      sales_agent: input.salesAgent,
-      invoice_number: invoiceNumber,
-      customer_invoice_id: invoice?.id ?? null,
-      payment_date: paymentDate,
-      payment_method: input.paymentMethod,
-      amount: input.amount,
-      reference,
-      remarks,
-      proof_path: proofPath,
-      proof_filename: clean(input.proofFilename, 200),
-      proof_mime: clean(input.proofMime, 100),
-    });
+    const { data: saved, error } = await admin
+      .from("payment_proof_submissions")
+      .insert({
+        company_id: company.id,
+        sales_agent: input.salesAgent,
+        invoice_number: invoiceNumber,
+        customer_invoice_id: invoiceId,
+        payment_date: paymentDate,
+        payment_method: input.paymentMethod,
+        amount,
+        reference,
+        remarks,
+        proof_path: proofPath,
+        proof_filename: clean(input.proofFilename, 200),
+        proof_mime: clean(input.proofMime, 100),
+        edit_token_hash: hashKey(editKey),
+      })
+      .select("id")
+      .single();
     if (error) throw new Error("Could not save. Please try again.");
 
     // tell the office; the proof is already saved, so a missing or failing email never fails the form
@@ -120,13 +140,13 @@ export async function submitPaymentProof(companySlug: string, input: PaymentProo
       await sendNotificationEmail({
         to,
         subject: `Payment proof: ${invoiceNumber} (${input.salesAgent})`,
-        text: `${input.salesAgent} sent a customer payment proof (${company.name}).\nInvoice: ${invoiceNumber}\nDate: ${paymentDate}\nMethod: ${PAYMENT_METHOD_LABEL[input.paymentMethod]}\nAmount: RM ${input.amount.toFixed(2)} (${remarks})\nReference: ${reference}\n\nReview it here: ${reviewUrl}\nNothing is recorded as a payment until you approve it.`,
+        text: `${input.salesAgent} sent a customer payment proof (${company.name}).\nInvoice: ${invoiceNumber}\nDate: ${paymentDate}\nMethod: ${PAYMENT_METHOD_LABEL[input.paymentMethod]}\nAmount: RM ${amount.toFixed(2)} (${remarks})\nReference: ${reference}\n\nReview it here: ${reviewUrl}\nNothing is recorded as a payment until you approve it.`,
         html: `<div style="font-family:Arial,sans-serif;font-size:14px"><h3 style="margin:0 0 8px">Payment proof from ${escapeHtml(input.salesAgent)}</h3><p>${escapeHtml(company.name)}<br>Invoice <b>${escapeHtml(invoiceNumber)}</b> · ${escapeHtml(paymentDate)} · ${escapeHtml(PAYMENT_METHOD_LABEL[input.paymentMethod])}</p><p><a href="${reviewUrl}">Review and approve</a></p><p style="color:#5a6577;font-size:12px">Nothing is recorded as a payment until you approve it.</p></div>`,
       });
     } catch {
       // ignored on purpose
     }
-    return { ok: true, matched: !!invoice };
+    return { ok: true, matched: !!invoiceId, id: saved?.id, editKey };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not save. Please try again." };
   }
@@ -230,5 +250,181 @@ export async function getPaymentProofUrl(proofId: string): Promise<{ ok: boolean
     return { ok: true, url: data.signedUrl };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not open the proof file." };
+  }
+}
+
+/** What the sales agent's phone shows of a proof it sent. */
+export type MyPaymentProof = {
+  id: string;
+  salesAgent: string;
+  invoiceNumber: string;
+  paymentDate: string;
+  paymentMethod: string;
+  amount: number | null;
+  reference: string | null;
+  remarks: string | null;
+  proofFilename: string | null;
+  status: "pending" | "approved" | "rejected";
+  reviewNote: string | null;
+  sentAt: string;
+};
+
+/** The proof (of this company) whose edit key the phone holds; null when the key does not fit. */
+async function ownProof(companyId: string, id: string, key: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !key || key.length > 100) return null;
+  const { data } = await createAdminClient().from("payment_proof_submissions").select("*").eq("id", id).eq("company_id", companyId).maybeSingle();
+  if (!data || !data.edit_token_hash || data.edit_token_hash !== hashKey(key)) return null;
+  return data;
+}
+
+/** Public (no login): the proofs this phone sent (it keeps their edit keys), newest first. Deleted ones are left out. */
+export async function listMyPaymentProofs(companySlug: string, entries: { id: string; key: string }[]): Promise<{ ok: boolean; proofs?: MyPaymentProof[]; error?: string }> {
+  try {
+    const company = INTAKE_COMPANIES[companySlug];
+    if (!company) throw new Error("This link is not valid.");
+    const wanted = (entries ?? []).filter((e) => e && /^[0-9a-f-]{36}$/i.test(e.id) && typeof e.key === "string" && e.key.length <= 100).slice(0, 60);
+    if (wanted.length === 0) return { ok: true, proofs: [] };
+    const { data } = await createAdminClient()
+      .from("payment_proof_submissions")
+      .select("id, sales_agent, invoice_number, payment_date, payment_method, amount, reference, remarks, proof_filename, status, review_note, created_at, edit_token_hash")
+      .eq("company_id", company.id)
+      .in("id", wanted.map((e) => e.id))
+      .neq("status", "deleted")
+      .order("created_at", { ascending: false });
+    const keyOf = new Map(wanted.map((e) => [e.id, e.key]));
+    const proofs = (data ?? [])
+      .filter((p) => p.edit_token_hash && p.edit_token_hash === hashKey(keyOf.get(p.id) ?? ""))
+      .map((p) => ({
+        id: p.id,
+        salesAgent: p.sales_agent,
+        invoiceNumber: p.invoice_number,
+        paymentDate: p.payment_date,
+        paymentMethod: p.payment_method,
+        amount: p.amount !== null ? Number(p.amount) : null,
+        reference: p.reference,
+        remarks: p.remarks,
+        proofFilename: p.proof_filename,
+        status: p.status as MyPaymentProof["status"],
+        reviewNote: p.review_note,
+        sentAt: p.created_at,
+      }));
+    return { ok: true, proofs };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not load what you sent." };
+  }
+}
+
+/** Public (no login): the sales agent changes a proof they sent, while the office has not checked it yet. A new file replaces the old one. */
+export async function updateMyPaymentProof(companySlug: string, id: string, key: string, input: PaymentProofInput): Promise<Result & { matched?: boolean }> {
+  try {
+    const company = INTAKE_COMPANIES[companySlug];
+    if (!company) throw new Error("This link is not valid.");
+    const proof = await ownProof(company.id, id, key);
+    if (!proof) throw new Error("This payment can only be changed from the phone that sent it.");
+    if (proof.status !== "pending") throw new Error("The office has already checked this payment, so it can't be changed here. Please contact the office.");
+    const { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId } = await checkedProof(company.id, input);
+    const { data: saved, error } = await admin
+      .from("payment_proof_submissions")
+      .update({
+        sales_agent: input.salesAgent,
+        invoice_number: invoiceNumber,
+        customer_invoice_id: invoiceId,
+        payment_date: paymentDate,
+        payment_method: input.paymentMethod,
+        amount,
+        reference,
+        remarks,
+        ...(proofPath ? { proof_path: proofPath, proof_filename: clean(input.proofFilename, 200), proof_mime: clean(input.proofMime, 100) } : {}),
+        edited_at: new Date().toISOString(),
+      })
+      .eq("id", id)
+      .eq("status", "pending")
+      .select("id");
+    if (error) throw new Error("Could not save. Please try again.");
+    if (!saved || saved.length === 0) throw new Error("The office has already checked this payment, so it can't be changed here. Please contact the office.");
+    if (proofPath && proof.proof_path && proof.proof_path !== proofPath) await admin.storage.from(BUCKET).remove([proof.proof_path]);
+    return { ok: true, matched: !!invoiceId };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not save. Please try again." };
+  }
+}
+
+/** Public (no login): the sales agent deletes a proof sent by mistake, while the office has not checked it yet (kept on record as deleted). */
+export async function deleteMyPaymentProof(companySlug: string, id: string, key: string): Promise<Result> {
+  try {
+    const company = INTAKE_COMPANIES[companySlug];
+    if (!company) throw new Error("This link is not valid.");
+    const proof = await ownProof(company.id, id, key);
+    if (!proof) throw new Error("This payment can only be deleted from the phone that sent it.");
+    if (proof.status !== "pending") throw new Error("The office has already checked this payment, so it can't be deleted here. Please contact the office.");
+    const { data, error } = await createAdminClient()
+      .from("payment_proof_submissions")
+      .update({ status: "deleted", deleted_at: new Date().toISOString(), deleted_by: `${proof.sales_agent} (sales agent)` })
+      .eq("id", id)
+      .eq("status", "pending")
+      .select("id");
+    if (error) throw new Error("Could not delete. Please try again.");
+    if (!data || data.length === 0) throw new Error("The office has already checked this payment, so it can't be deleted here. Please contact the office.");
+    revalidatePath("/finance/payment-proofs");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not delete. Please try again." };
+  }
+}
+
+/** The office corrects what a sales agent typed on a proof that waits for review (the invoice is matched again by its number). */
+export async function updatePaymentProofDetails(
+  proofId: string,
+  input: { invoiceNumber: string; paymentDate: string; paymentMethod: string; amount?: number; reference?: string; remarks?: string },
+): Promise<Result> {
+  try {
+    const { supabase } = await requireUser();
+    const { data: proof, error } = await supabase.from("payment_proof_submissions").select("*").eq("id", proofId).single();
+    if (error || !proof) throw new Error("This payment proof was not found.");
+    if (proof.status !== "pending") throw new Error("This payment proof has already been reviewed.");
+    const invoiceNumber = clean(input.invoiceNumber, 100);
+    if (!invoiceNumber) throw new Error("Enter the invoice number.");
+    const paymentDate = confirmedPaymentDate(input.paymentDate || undefined);
+    if (!PAYMENT_METHOD_LABEL[input.paymentMethod]) throw new Error("Select how the customer paid.");
+    if (!(input.amount !== undefined && input.amount > 0)) throw new Error("Enter the amount paid (more than 0).");
+    const reference = clean(input.reference, 200);
+    const remarks = clean(input.remarks, 1000);
+    const escaped = invoiceNumber.replace(/[\\%_]/g, "\\$&");
+    const { data: invoice } = await supabase.from("customer_invoices").select("id").eq("company_id", proof.company_id).ilike("invoice_number", escaped).limit(1).maybeSingle();
+    const { data: saved, error: saveError } = await supabase
+      .from("payment_proof_submissions")
+      .update({ invoice_number: invoiceNumber, customer_invoice_id: invoice?.id ?? null, payment_date: paymentDate, payment_method: input.paymentMethod, amount: input.amount, reference, remarks, edited_at: new Date().toISOString() })
+      .eq("id", proofId)
+      .eq("status", "pending")
+      .select("id");
+    if (saveError) throw saveError;
+    if (!saved || saved.length === 0) throw new Error("This payment proof has already been reviewed.");
+    const before = `${proof.invoice_number} · RM ${Number(proof.amount ?? 0).toFixed(2)} · ${proof.payment_date} · ${proof.reference ?? "-"}`;
+    await recordAudit({ companyId: proof.company_id, relatedTable: "payment_proof_submissions", relatedId: proofId, action: "edited", previousValue: before, newValue: `${invoiceNumber} · RM ${input.amount.toFixed(2)} · ${paymentDate} · ${reference ?? "-"}` });
+    revalidatePath("/finance/payment-proofs");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not save. Please try again." };
+  }
+}
+
+/** The office deletes a proof sent by mistake (kept on record as deleted; nothing was recorded as a payment). */
+export async function deletePaymentProof(proofId: string): Promise<Result> {
+  try {
+    const { supabase, userId } = await requireUser();
+    const { data: profile } = await supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+    const { data, error } = await supabase
+      .from("payment_proof_submissions")
+      .update({ status: "deleted", deleted_at: new Date().toISOString(), deleted_by: (profile?.full_name as string | undefined) ?? "office" })
+      .eq("id", proofId)
+      .eq("status", "pending")
+      .select("id, company_id, invoice_number");
+    if (error) throw error;
+    if (!data || data.length === 0) throw new Error("This payment proof has already been reviewed.");
+    await recordAudit({ companyId: data[0].company_id, relatedTable: "payment_proof_submissions", relatedId: proofId, action: "deleted", previousValue: data[0].invoice_number });
+    revalidatePath("/finance/payment-proofs");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : "Could not delete. Please try again." };
   }
 }

@@ -62,7 +62,8 @@ export default async function PaymentProofsPage({ searchParams }: { searchParams
   let proofQuery = supabase
     .from("payment_proof_submissions")
     .select("*, companies(name), customer_invoices(id, invoice_number, amount, tax_amount, customers(name), customer_payments(amount))")
-    .in("company_id", targetCompanyIds);
+    .in("company_id", targetCompanyIds)
+    .neq("status", "deleted");
   if (range) proofQuery = proofQuery.gte("payment_date", range.start).lte("payment_date", range.end);
 
   const [{ data: rows }, { data: unpaid }] = await Promise.all([
@@ -151,6 +152,7 @@ export default async function PaymentProofsPage({ searchParams }: { searchParams
                     {p.amount !== null ? ` · ${formatPrice(Number(p.amount))}` : ""}
                     {p.reference ? ` · Ref ${p.reference}` : ""}
                     {` · sent by ${p.sales_agent} on ${formatMalaysiaDate(p.created_at)}`}
+                    {p.edited_at ? ` · edited ${formatMalaysiaDate(p.edited_at)}` : ""}
                   </div>
                   {p.remarks && <div className="mt-0.5 whitespace-pre-line text-[13.5px] text-text-secondary">Remarks: {p.remarks}</div>}
                   <PaymentProofReviewRow
@@ -162,6 +164,7 @@ export default async function PaymentProofsPage({ searchParams }: { searchParams
                     defaultDate={p.payment_date}
                     today={today}
                     printDetails={printDetailsOf(p as unknown as ProofRow, customerOf(p))}
+                    details={{ invoiceNumber: p.invoice_number, paymentDate: p.payment_date, paymentMethod: p.payment_method, amount: p.amount !== null ? Number(p.amount) : null, reference: p.reference, remarks: p.remarks }}
                   />
                 </div>
               );
