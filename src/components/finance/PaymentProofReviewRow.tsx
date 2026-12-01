@@ -81,7 +81,10 @@ export function PaymentProofReviewRow({
     const r = await approvePaymentProof(proofId, { customerInvoiceId: invoiceId, amount: Number(amount), paymentDate: date });
     setBusy(null);
     if (!r.ok) setError(r.error ?? "Could not approve.");
-    else router.refresh();
+    else {
+      if (r.note) window.alert(r.note);
+      router.refresh();
+    }
   }
 
   function cancelEdit() {
@@ -183,7 +186,7 @@ export function PaymentProofReviewRow({
         <div>
           <label className="text-[12.5px] font-semibold text-text-secondary">Customer invoice</label>
           <Select value={invoiceId} onChange={(e) => pickInvoice(e.target.value)} className={`${field} mt-1 block w-full`}>
-            <option value="">{matchedInvoiceId ? "—" : "Choose the invoice this payment is for"}</option>
+            <option value="">{matchedInvoiceId ? "—" : "Choose the customer invoice (from the event) this payment is for"}</option>
             {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
           </Select>
           {chosen && <div className="mt-1 text-[12.5px] text-text-secondary">Still to be paid: <b className="text-text">{formatPrice(chosen.outstanding)}</b></div>}

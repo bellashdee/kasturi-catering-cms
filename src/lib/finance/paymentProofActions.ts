@@ -90,8 +90,12 @@ async function checkedProof(companyId: string, input: PaymentProofInput) {
     proofPath = input.proofPath;
   }
   const escaped = invoiceNumber.replace(/[\\%_]/g, "\\$&");
-  const { data: invoice } = await admin.from("customer_invoices").select("id").eq("company_id", companyId).ilike("invoice_number", escaped).limit(1).maybeSingle();
-  return { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId: (invoice?.id as string | undefined) ?? null };
+  // the invoice of the link's company; when that company has no such invoice, the same number in another company (a sales agent
+  // may open the wrong company's link): the proof then goes to the company the invoice belongs to
+  const otherCompanies = Object.values(INTAKE_COMPANIES).map((c) => c.id).filter((id) => id !== companyId);
+  const { data: found } = await admin.from("customer_invoices").select("id, company_id").in("company_id", [companyId, ...otherCompanies]).ilike("invoice_number", escaped).limit(5);
+  const invoice = (found ?? []).find((i) => i.company_id === companyId) ?? (found ?? [])[0];
+  return { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId: (invoice?.id as string | undefined) ?? null, ownerCompanyId: (invoice?.company_id as string | undefined) ?? companyId };
 }
 
 /**
@@ -104,7 +108,7 @@ export async function submitPaymentProof(companySlug: string, input: PaymentProo
     const company = INTAKE_COMPANIES[companySlug];
     if (!company) throw new Error("This link is not valid.");
     if (input.website?.trim()) return { ok: true, matched: true }; // a bot filled the hidden field
-    const { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId } = await checkedProof(company.id, input);
+    const { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId, ownerCompanyId } = await checkedProof(company.id, input);
     const editKey = randomBytes(24).toString("base64url");
 
     const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -114,7 +118,7 @@ export async function submitPaymentProof(companySlug: string, input: PaymentProo
     const { data: saved, error } = await admin
       .from("payment_proof_submissions")
       .insert({
-        company_id: company.id,
+        company_id: ownerCompanyId,
         sales_agent: input.salesAgent,
         invoice_number: invoiceNumber,
         customer_invoice_id: invoiceId,
@@ -166,7 +170,7 @@ async function requireUser() {
  * becomes Partly Paid or Paid. The proof is claimed first, so pressing the button twice (or two people at once) records the
  * payment once; if recording fails the proof goes back to pending.
  */
-export async function approvePaymentProof(proofId: string, input: { customerInvoiceId: string; amount: number; paymentDate: string }): Promise<Result> {
+export async function approvePaymentProof(proofId: string, input: { customerInvoiceId: string; amount: number; paymentDate: string }): Promise<Result & { note?: string }> {
   try {
     const { supabase, userId } = await requireUser();
     if (!(input.amount > 0)) throw new Error("Enter the amount paid (more than 0).");
@@ -176,19 +180,42 @@ export async function approvePaymentProof(proofId: string, input: { customerInvo
     if (error || !proof) throw new Error("This payment proof was not found.");
     if (proof.status !== "pending") throw new Error("This payment proof has already been reviewed.");
     const { data: invoice } = await supabase.from("customer_invoices").select("id, company_id, invoice_number").eq("id", input.customerInvoiceId).single();
-    if (!invoice || invoice.company_id !== proof.company_id) throw new Error("Choose the customer invoice this payment is for.");
+    if (!invoice) throw new Error("Choose the customer invoice this payment is for.");
+
+    // the same payment may already be on the invoice (e.g. from the AutoCount receipt listing): then it is not recorded twice
+    const { data: existing } = await supabase.from("customer_payments").select("amount, payment_date, payment_reference").eq("customer_invoice_id", invoice.id);
+    const digits = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
+    const proofRef = digits(proof.reference);
+    const already = (existing ?? []).find(
+      (p) =>
+        Math.abs(Number(p.amount) - input.amount) < 0.005 &&
+        (p.payment_date === paymentDate || (digits(p.payment_reference).length >= 6 && proofRef.includes(digits(p.payment_reference)))),
+    );
 
     const { data: claimed } = await supabase
       .from("payment_proof_submissions")
-      .update({ status: "approved", customer_invoice_id: invoice.id, reviewed_by: userId, reviewed_at: new Date().toISOString() })
+      .update({
+        status: "approved",
+        company_id: invoice.company_id,
+        customer_invoice_id: invoice.id,
+        reviewed_by: userId,
+        reviewed_at: new Date().toISOString(),
+        ...(already ? { review_note: `Payment already recorded on ${invoice.invoice_number} (${already.payment_date}); not recorded again` } : {}),
+      })
       .eq("id", proofId)
       .eq("status", "pending")
       .select("id");
     if (!claimed || claimed.length === 0) throw new Error("This payment proof has already been reviewed.");
 
+    if (already) {
+      await recordAudit({ companyId: invoice.company_id, relatedTable: "customer_invoices", relatedId: invoice.id, action: "payment_proof_approved", newValue: `${invoice.invoice_number} · proof matched a payment already recorded (RM ${input.amount.toFixed(2)})` });
+      revalidatePath("/finance/payment-proofs");
+      return { ok: true, note: `This payment was already recorded on ${invoice.invoice_number}, so it was not recorded again. The proof is now approved.` };
+    }
+
     try {
       await recordCustomerPayment({
-        companyId: proof.company_id,
+        companyId: invoice.company_id,
         customerInvoiceId: invoice.id,
         amount: input.amount,
         paymentDate,
@@ -196,10 +223,10 @@ export async function approvePaymentProof(proofId: string, input: { customerInvo
         paymentRemarks: `Proof sent by ${proof.sales_agent} (${PAYMENT_METHOD_LABEL[proof.payment_method] ?? proof.payment_method})`,
       });
     } catch (err) {
-      await supabase.from("payment_proof_submissions").update({ status: "pending", reviewed_by: null, reviewed_at: null }).eq("id", proofId);
+      await supabase.from("payment_proof_submissions").update({ status: "pending", company_id: proof.company_id, reviewed_by: null, reviewed_at: null }).eq("id", proofId);
       throw err;
     }
-    await recordAudit({ companyId: proof.company_id, relatedTable: "customer_invoices", relatedId: invoice.id, action: "payment_proof_approved", newValue: `${invoice.invoice_number} · RM ${input.amount.toFixed(2)} · ${paymentDate}` });
+    await recordAudit({ companyId: invoice.company_id, relatedTable: "customer_invoices", relatedId: invoice.id, action: "payment_proof_approved", newValue: `${invoice.invoice_number} · RM ${input.amount.toFixed(2)} · ${paymentDate}` });
     revalidatePath("/finance/payment-proofs");
     revalidatePath("/finance/invoices");
     revalidatePath(`/finance/invoices/${invoice.id}`);
@@ -272,7 +299,8 @@ export type MyPaymentProof = {
 /** The proof (of this company) whose edit key the phone holds; null when the key does not fit. */
 async function ownProof(companyId: string, id: string, key: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id) || !key || key.length > 100) return null;
-  const { data } = await createAdminClient().from("payment_proof_submissions").select("*").eq("id", id).eq("company_id", companyId).maybeSingle();
+  const intake = Object.values(INTAKE_COMPANIES).map((c) => c.id);
+  const { data } = await createAdminClient().from("payment_proof_submissions").select("*").eq("id", id).in("company_id", intake.includes(companyId) ? intake : [companyId]).maybeSingle();
   if (!data || !data.edit_token_hash || data.edit_token_hash !== hashKey(key)) return null;
   return data;
 }
@@ -287,7 +315,7 @@ export async function listMyPaymentProofs(companySlug: string, entries: { id: st
     const { data } = await createAdminClient()
       .from("payment_proof_submissions")
       .select("id, sales_agent, invoice_number, payment_date, payment_method, amount, reference, remarks, proof_filename, status, review_note, created_at, edit_token_hash")
-      .eq("company_id", company.id)
+      .in("company_id", Object.values(INTAKE_COMPANIES).map((c) => c.id))
       .in("id", wanted.map((e) => e.id))
       .neq("status", "deleted")
       .order("created_at", { ascending: false });
@@ -322,10 +350,11 @@ export async function updateMyPaymentProof(companySlug: string, id: string, key:
     const proof = await ownProof(company.id, id, key);
     if (!proof) throw new Error("This payment can only be changed from the phone that sent it.");
     if (proof.status !== "pending") throw new Error("The office has already checked this payment, so it can't be changed here. Please contact the office.");
-    const { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId } = await checkedProof(company.id, input);
+    const { admin, invoiceNumber, paymentDate, amount, reference, remarks, proofPath, invoiceId, ownerCompanyId } = await checkedProof(company.id, input);
     const { data: saved, error } = await admin
       .from("payment_proof_submissions")
       .update({
+        company_id: ownerCompanyId,
         sales_agent: input.salesAgent,
         invoice_number: invoiceNumber,
         customer_invoice_id: invoiceId,
@@ -392,10 +421,11 @@ export async function updatePaymentProofDetails(
     const reference = clean(input.reference, 200);
     const remarks = clean(input.remarks, 1000);
     const escaped = invoiceNumber.replace(/[\\%_]/g, "\\$&");
-    const { data: invoice } = await supabase.from("customer_invoices").select("id").eq("company_id", proof.company_id).ilike("invoice_number", escaped).limit(1).maybeSingle();
+    const { data: found } = await supabase.from("customer_invoices").select("id, company_id").ilike("invoice_number", escaped).limit(5);
+    const invoice = (found ?? []).find((i) => i.company_id === proof.company_id) ?? (found ?? [])[0];
     const { data: saved, error: saveError } = await supabase
       .from("payment_proof_submissions")
-      .update({ sales_agent: salesAgent, invoice_number: invoiceNumber, customer_invoice_id: invoice?.id ?? null, payment_date: paymentDate, payment_method: input.paymentMethod, amount: input.amount, reference, remarks, edited_at: new Date().toISOString() })
+      .update({ company_id: invoice?.company_id ?? proof.company_id, sales_agent: salesAgent, invoice_number: invoiceNumber, customer_invoice_id: invoice?.id ?? null, payment_date: paymentDate, payment_method: input.paymentMethod, amount: input.amount, reference, remarks, edited_at: new Date().toISOString() })
       .eq("id", proofId)
       .eq("status", "pending")
       .select("id");

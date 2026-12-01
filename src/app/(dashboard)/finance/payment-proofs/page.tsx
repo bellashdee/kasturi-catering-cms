@@ -20,7 +20,7 @@ import { monthLabelOf, monthRange } from "@/lib/monthFilter";
 import { FILTER_INPUT, FilterField, ListFilters } from "@/components/shared/ListFilters";
 import { readSort, sortBy } from "@/lib/listSort";
 
-type InvoiceWithPayments = { id: string; invoice_number: string; company_id: string; amount: number; tax_amount: number | null; customers: { name: string } | null; customer_payments: { amount: number }[] };
+type InvoiceWithPayments = { id: string; invoice_number: string; company_id: string; amount: number; tax_amount: number | null; status?: string; customers: { name: string } | null; catering_events?: { event_name: string; event_date: string } | null; customer_payments: { amount: number }[] };
 
 const SORTS = { sent: "Date sent", paid: "Payment date", customer: "Customer", invoice: "Invoice No.", agent: "Sales agent", amount: "Amount" };
 
@@ -61,7 +61,7 @@ export default async function PaymentProofsPage({ searchParams }: { searchParams
   const monthLabel = monthLabelOf(month);
   let proofQuery = supabase
     .from("payment_proof_submissions")
-    .select("*, companies(name), customer_invoices(id, invoice_number, amount, tax_amount, customers(name), customer_payments(amount))")
+    .select("*, companies(name), customer_invoices(id, invoice_number, company_id, amount, tax_amount, status, customers(name), catering_events(event_name, event_date), customer_payments(amount))")
     .in("company_id", targetCompanyIds)
     .neq("status", "deleted");
   if (range) proofQuery = proofQuery.gte("payment_date", range.start).lte("payment_date", range.end);
@@ -70,7 +70,7 @@ export default async function PaymentProofsPage({ searchParams }: { searchParams
     proofQuery.order("created_at", { ascending: false }).limit(200),
     supabase
       .from("customer_invoices")
-      .select("id, invoice_number, company_id, amount, tax_amount, customers(name), customer_payments(amount)")
+      .select("id, invoice_number, company_id, amount, tax_amount, status, customers(name), catering_events(event_name, event_date), customer_payments(amount)")
       .in("company_id", targetCompanyIds)
       .neq("status", "paid")
       .order("invoice_date", { ascending: false })
@@ -93,10 +93,28 @@ export default async function PaymentProofsPage({ searchParams }: { searchParams
   const pending = proofs.filter((p) => p.status === "pending");
   const reviewed = proofs.filter((p) => p.status !== "pending");
   const today = todayInMalaysia();
-  const optionsFor = (companyId: string): InvoiceOption[] =>
-    ((unpaid ?? []) as unknown as InvoiceWithPayments[])
-      .filter((i) => i.company_id === companyId)
-      .map((i) => ({ id: i.id, label: `${i.invoice_number}${i.customers?.name ? ` · ${i.customers.name}` : ""} · ${formatPrice(outstandingOf(i))} to pay`, outstanding: outstandingOf(i) }));
+  // the customer invoices to choose from: every company this person sees (a sales agent may have used the wrong company's link),
+  // each with its customer and event, and the invoice the proof names even when it is already paid
+  const companyShort = (id: string) => (companies.find((c) => c.id === id)?.name ?? "").replace(/\s+Sdn\.?\s*Bhd\.?$/i, "");
+  const optionOf = (i: InvoiceWithPayments): InvoiceOption => ({
+    id: i.id,
+    label: [
+      i.invoice_number,
+      i.customers?.name,
+      i.catering_events ? `${i.catering_events.event_name} (${formatMalaysiaDate(`${i.catering_events.event_date}T12:00:00+08:00`)})` : null,
+      targetCompanyIds.length > 1 ? companyShort(i.company_id) : null,
+      i.status === "paid" || outstandingOf(i) === 0 ? "already paid" : `${formatPrice(outstandingOf(i))} to pay`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    outstanding: outstandingOf(i),
+  });
+  const unpaidOptions = ((unpaid ?? []) as unknown as InvoiceWithPayments[]).map(optionOf);
+  const optionsFor = (companyId: string, matched: InvoiceWithPayments | null): InvoiceOption[] => {
+    const list = [...unpaidOptions].sort((a, b) => Number(!a.label.includes(companyShort(companyId))) - Number(!b.label.includes(companyShort(companyId))));
+    if (matched && !list.some((o) => o.id === matched.id)) list.unshift(optionOf(matched));
+    return list;
+  };
   const links = Object.entries(INTAKE_COMPANIES).filter(([, c]) => targetCompanyIds.includes(c.id));
 
   return (
@@ -138,13 +156,13 @@ export default async function PaymentProofsPage({ searchParams }: { searchParams
         ) : (
           <div className="divide-y divide-border">
             {pending.map((p) => {
-              const matched = p.customer_invoices as unknown as { id: string; invoice_number: string; amount: number; tax_amount: number | null; customers: { name: string } | null; customer_payments: { amount: number }[] } | null;
-              const options = optionsFor(p.company_id);
+              const matched = p.customer_invoices as unknown as InvoiceWithPayments | null;
+              const options = optionsFor(p.company_id, matched);
               return (
                 <div key={p.id} className="px-5 py-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[15px] font-bold text-text">Invoice {p.invoice_number}</span>
-                    {matched ? <StatusBadge tone="success">Invoice found{matched.customers?.name ? ` · ${matched.customers.name}` : ""}</StatusBadge> : <StatusBadge tone="warning">Invoice number not found — choose it below</StatusBadge>}
+                    {matched ? <StatusBadge tone="success">Invoice found{matched.customers?.name ? ` · ${matched.customers.name}` : ""}{matched.catering_events ? ` · ${matched.catering_events.event_name}` : ""}{outstandingOf(matched) === 0 ? " · already paid" : ""}</StatusBadge> : <StatusBadge tone="warning">Invoice number not found — choose it below</StatusBadge>}
                     {companies.length > 1 && <span className="text-[12.5px] text-text-secondary">{p.companies?.name}</span>}
                   </div>
                   <div className="mt-1 text-[14px] text-text-secondary">
