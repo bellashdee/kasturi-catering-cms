@@ -77,7 +77,7 @@ async function loadRows(supabase: DB, companyIds: string[], start: string, end: 
   if (companyIds.length === 0) return [];
   let query = supabase
     .from("catering_events")
-    .select("id, company_id, event_name, event_reference, event_date, status, pax_count, sales_agent, total_amount, customers(name), companies(name)")
+    .select("id, company_id, event_name, event_reference, event_date, status, pax_count, sales_agent, total_amount, amount_from_menus, customers(name), companies(name)")
     .in("company_id", companyIds)
     .gte("event_date", start)
     .lte("event_date", end)
@@ -123,6 +123,7 @@ async function loadRows(supabase: DB, companyIds: string[], start: string, end: 
       (revenue.data ?? []).filter((r) => r.catering_event_id === e.id),
       ownInvoices,
       e.total_amount,
+      e.amount_from_menus,
     );
     const pnl = computeEventPnl(
       entries,
@@ -223,7 +224,7 @@ export async function eventPnlReviewItems(supabase: DB, companyIds: string[], ye
 export async function getEventPnlDetail(supabase: DB, eventId: string) {
   const { data: event, error } = await supabase
     .from("catering_events")
-    .select("id, company_id, event_name, event_reference, event_date, status, pax_count, event_type, location, total_amount, customers(name), companies(name)")
+    .select("id, company_id, event_name, event_reference, event_date, status, pax_count, event_type, location, total_amount, amount_from_menus, customers(name), companies(name)")
     .eq("id", eventId)
     .maybeSingle();
   if (error) throw error;
@@ -248,7 +249,7 @@ export async function getEventPnlDetail(supabase: DB, eventId: string) {
   const autoCountLinked = fromAutoCount.filter((s) => s.eventId === eventId);
   const autoCountIds = new Set(autoCountLinked.filter((s) => s.source === "supplier_invoice").map((s) => s.id));
   // the same revenue rule as the list: recorded entries, else the invoices, else the quotation amount
-  const { entries: revenueUsed, source: revenueSource } = revenueEntriesFor(revenue.data ?? [], invoices.data ?? [], event.total_amount);
+  const { entries: revenueUsed, source: revenueSource } = revenueEntriesFor(revenue.data ?? [], invoices.data ?? [], event.total_amount, event.amount_from_menus);
   const pnl = computeEventPnl(revenueUsed, [...(costs.data ?? []), ...autoCountCostsOf(autoCountLinked, eventId)], sheet);
   return {
     event,

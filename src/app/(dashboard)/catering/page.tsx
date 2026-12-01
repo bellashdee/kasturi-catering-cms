@@ -55,12 +55,23 @@ export default async function CateringPage({
   const listed = await listEvents(supabase, targetCompanyIds, undefined, month);
   // the event reference (EV-...) of each listed event, for the search and the sort
   const { data: refs } = listed.length
-    ? await supabase.from("catering_events").select("id, event_reference, autocount_invoice_no, autocount_quotation_no, remarks").in("id", listed.map((e) => e.id))
-    : { data: [] as { id: string; event_reference: string | null; autocount_invoice_no: string | null; autocount_quotation_no: string | null; remarks: string | null }[] };
+    ? await supabase.from("catering_events").select("id, event_reference, autocount_invoice_no, autocount_quotation_no, remarks, second_menus").in("id", listed.map((e) => e.id))
+    : { data: [] as { id: string; event_reference: string | null; autocount_invoice_no: string | null; autocount_quotation_no: string | null; remarks: string | null; second_menus: unknown }[] };
   const refOf = new Map((refs ?? []).map((r) => [r.id, r]));
+  // the pax column counts every menu: the main menu pax plus the second menus' pax
+  const secondPax = (v: unknown) => (Array.isArray(v) ? v.reduce((t: number, m: { pax?: number }) => t + (Number(m?.pax) || 0), 0) : 0);
   const loaded = listed.map((e) => {
     const r = refOf.get(e.id);
-    return { ...e, event_reference: r?.event_reference ?? null, autocount_invoice_no: r?.autocount_invoice_no ?? null, autocount_quotation_no: r?.autocount_quotation_no ?? null, remarks: r?.remarks ?? null };
+    const extraPax = secondPax(r?.second_menus);
+    return {
+      ...e,
+      event_reference: r?.event_reference ?? null,
+      autocount_invoice_no: r?.autocount_invoice_no ?? null,
+      autocount_quotation_no: r?.autocount_quotation_no ?? null,
+      remarks: r?.remarks ?? null,
+      total_pax: e.pax_count !== null || extraPax > 0 ? (e.pax_count ?? 0) + extraPax : null,
+      second_menus_pax: extraPax,
+    };
   });
   // the customers of each company, offered when the customer of an event is amended
   const { data: customerRows } = await supabase.from("customers").select("company_id, name").in("company_id", targetCompanyIds).order("name").limit(5000);
@@ -201,7 +212,10 @@ export default async function CateringPage({
                 </div>
                 <div className="text-text-secondary">{e.customers?.name || "—"}</div>
                 <div className="text-text-secondary">{e.event_date}{e.end_date ? ` → ${e.end_date}` : ""}</div>
-                <div className="text-text-secondary">{e.pax_count ?? "—"}</div>
+                <div className="text-text-secondary" title={e.second_menus_pax > 0 ? `Main menu ${e.pax_count ?? 0} + second menus ${e.second_menus_pax}` : undefined}>
+                  {e.total_pax ?? "—"}
+                  {e.second_menus_pax > 0 && <div className="text-[11px] text-text-muted">{`${e.pax_count ?? 0} + ${e.second_menus_pax}`}</div>}
+                </div>
                 <div className="text-text-secondary">{EVENT_TYPE_LABEL[e.event_type] ?? e.event_type}</div>
                 <div className="text-text-secondary">{e.total_amount != null ? formatCurrency(e.total_amount) : "—"}</div>
                 <div>

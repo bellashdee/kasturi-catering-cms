@@ -150,7 +150,7 @@ function EntryCard({ e, eventHref, canDelete, query }: { e: CalendarEntry; event
         ) : (
         <div className="mt-1.5 grid grid-cols-2 gap-x-4 gap-y-1 text-[12.5px] text-text-secondary sm:grid-cols-4">
           <span>{`Customer: ${e.customerName || "—"}`}</span>
-          <span>{`Pax: ${e.pax > 0 ? e.pax : "—"}`}</span>
+          <span>{`Pax: ${e.pax > 0 ? e.pax : "—"}${e.secondMenusPax > 0 ? ` (${e.pax - e.secondMenusPax} + ${e.secondMenusPax} second menus)` : ""}`}</span>
           <span>{`Food ready: ${e.eventTime ? formatTime12(e.eventTime) : "—"}`}</span>
           <span>{`Set-up (kitchen): ${e.setupTime ? formatTime12(e.setupTime) : "—"}`}</span>
           <span>{`Kitchen PIC: ${e.pic || "—"}`}</span>
@@ -163,7 +163,7 @@ function EntryCard({ e, eventHref, canDelete, query }: { e: CalendarEntry; event
       </Link>
       <CalendarEntryActions
         key={`${e.key}:${e.date}:${e.eventTime}:${e.setupTime}:${e.pax}:${e.status}`}
-        entry={{ kind: e.kind, eventId: e.eventId, requestId: e.requestId, dayId: e.dayId, status: e.status, eventName: e.eventName, date: e.date, eventTime: e.eventTime, setupTime: e.setupTime, venue: e.venue, pax: e.pax, twoServices: e.twoServices }}
+        entry={{ kind: e.kind, eventId: e.eventId, requestId: e.requestId, dayId: e.dayId, status: e.status, eventName: e.eventName, date: e.date, eventTime: e.eventTime, setupTime: e.setupTime, venue: e.venue, pax: e.pax - e.secondMenusPax, twoServices: e.twoServices }}
         canDelete={canDelete && e.kind === "event"}
         canQuickEdit={!isDateOnly(e)}
         query={query}

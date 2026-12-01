@@ -529,6 +529,7 @@ export type Database = {
       }
       catering_events: {
         Row: {
+          amount_from_menus: boolean
           second_menus: Json
           end_time: string | null
           event_address: string | null
@@ -571,6 +572,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          amount_from_menus?: boolean
           second_menus?: Json
           end_time?: string | null
           event_address?: string | null
@@ -613,6 +615,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          amount_from_menus?: boolean
           second_menus?: Json
           end_time?: string | null
           event_address?: string | null

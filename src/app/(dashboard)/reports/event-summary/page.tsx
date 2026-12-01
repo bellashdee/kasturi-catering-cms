@@ -105,7 +105,7 @@ export default async function EventSummaryReportPage({
 
   const { data: events, error } = await supabase
     .from("catering_events")
-    .select("id, company_id, event_name, event_date, pax_count, service_type, total_amount, status, customers(name), customer_invoices(amount, tax_amount, status, customer_payments(amount))")
+    .select("id, company_id, event_name, event_date, pax_count, service_type, total_amount, amount_from_menus, status, customers(name), customer_invoices(amount, tax_amount, status, customer_payments(amount))")
     .in("company_id", admins)
     .gte("event_date", `${year}-01-01`)
     .lte("event_date", `${year}-12-31`)
@@ -125,7 +125,7 @@ export default async function EventSummaryReportPage({
     .filter((e) => countsInTotals(e.status))
     .map((e) => {
       const invoices = (e.customer_invoices ?? []).filter((i) => i.status !== "draft" && i.status !== "pending_review");
-      const { entries } = revenueEntriesFor((revenueEntries ?? []).filter((r) => r.catering_event_id === e.id), e.customer_invoices ?? [], e.total_amount);
+      const { entries } = revenueEntriesFor((revenueEntries ?? []).filter((r) => r.catering_event_id === e.id), e.customer_invoices ?? [], e.total_amount, e.amount_from_menus);
       const revenue = computeEventPnl(entries, [], null).netRevenue;
       const total = invoices.reduce((t, i) => t + invoiceTotal(i), 0);
       const paid = invoices.reduce((t, i) => t + invoicePaid(i), 0);

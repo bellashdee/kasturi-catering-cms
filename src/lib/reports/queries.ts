@@ -33,7 +33,7 @@ export async function getCateringReportRows(supabase: DB, companyIds: string[], 
   const { start, end } = resolvePeriod(year, month, range);
   const { data: events, error } = await supabase
     .from("catering_events")
-    .select("id, event_name, event_date, pax_count, event_type, status, total_amount, company_id, companies(name), customers(name)")
+    .select("id, event_name, event_date, pax_count, event_type, status, total_amount, amount_from_menus, company_id, companies(name), customers(name)")
     .in("company_id", companyIds)
     .gte("event_date", start)
     .lte("event_date", end)
@@ -68,6 +68,7 @@ export async function getCateringReportRows(supabase: DB, companyIds: string[], 
       (revenueRes.data ?? []).filter((r) => r.catering_event_id === e.id),
       (invoicesRes.data ?? []).filter((i) => i.catering_event_id === e.id),
       e.total_amount,
+      e.amount_from_menus,
     );
     const pnl = computeEventPnl(revenueEntries, [...(costEntriesRes.data ?? []).filter((c) => c.catering_event_id === e.id), ...autoCountCostsOf(fromAutoCount, e.id)], sheet);
     const cost = pnl.directCosts + pnl.additionalExpenses;

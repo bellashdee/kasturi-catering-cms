@@ -129,7 +129,15 @@ export default async function EventDetailPage({
   const { data: invoiceRows } = await supabase.from("customer_invoices").select("invoice_number, amount, status").eq("catering_event_id", id);
   const realInvoices = (invoiceRows ?? []).filter((i) => !["draft", "pending_review"].includes(i.status ?? ""));
   const invoice = realInvoices.length > 0 ? { numbers: realInvoices.map((i) => i.invoice_number).join(", "), amount: Math.round(realInvoices.reduce((t, i) => t + Number(i.amount ?? 0), 0) * 100) / 100 } : null;
-  const revenue = summary.totalAmount > 0 ? summary.totalAmount : event.total_amount ?? 0;
+  // the same rule as the Event P&L and the reports: amended menus → all the menus; else the AutoCount invoice; else the event amount
+  const revenue =
+    event.amount_from_menus && summary.totalAmount > 0
+      ? summary.totalAmount
+      : invoice
+        ? invoice.amount
+        : Number(event.total_amount ?? 0) > 0
+          ? Number(event.total_amount)
+          : summary.totalAmount;
   const totalPax = summary.totalPax > 0 ? summary.totalPax : event.pax_count;
 
   return (

@@ -56,6 +56,8 @@ export type CalendarEntry = {
   venue: string | null;
   pic: string | null;
   pax: number;
+  /** the part of the pax that is second menus (the quick edit changes the main menu pax only) */
+  secondMenusPax: number;
   /** a day with a second service type has two pax numbers: its total cannot be edited in one box */
   twoServices: boolean;
   mealTypes: string[];
@@ -70,6 +72,8 @@ export type CalendarEntry = {
 };
 
 const hhmm = (t: string | null | undefined) => (t ? t.slice(0, 5) : "");
+/** The pax of the second menus (every menu counts in the pax). */
+const secondMenusPax = (v: unknown) => (Array.isArray(v) ? v.reduce((t: number, m: { pax?: number }) => t + (Number(m?.pax) || 0), 0) : 0);
 
 // ---- dates (YYYY-MM-DD, all calculated in UTC so the device timezone never moves a day)
 export function addDays(iso: string, n: number): string {
@@ -135,7 +139,7 @@ const QUOTATION_RANK: Record<string, number> = { accepted: 4, sent: 3, draft: 2,
  */
 export async function loadCalendarEntries(supabase: DB, companyIds: string[], start: string, end: string, today: string): Promise<CalendarEntry[]> {
   if (companyIds.length === 0) return [];
-  const eventSelect = "id, event_name, status, event_type, location, pic_name, pax_count, event_date, event_time, setup_time, meal_types, menu_description, company_id, second_service_type, service_pax, companies(name), customers(name)";
+  const eventSelect = "id, event_name, status, event_type, location, pic_name, pax_count, event_date, event_time, setup_time, meal_types, menu_description, company_id, second_service_type, service_pax, second_menus, companies(name), customers(name)";
 
   const [{ data: inRange, error: e1 }, { data: dayRows, error: e2 }] = await Promise.all([
     supabase.from("catering_events").select(eventSelect).in("company_id", companyIds).gte("event_date", start).lte("event_date", end),
@@ -186,7 +190,8 @@ export async function loadCalendarEntries(supabase: DB, companyIds: string[], st
         setupTime: hhmm(d.setup_time),
         venue: ev.location,
         pic: ev.pic_name,
-        pax: (d.service_pax ?? 0) + (d.second_service_type ? d.second_service_pax ?? 0 : 0),
+        pax: (d.service_pax ?? 0) + (d.second_service_type ? d.second_service_pax ?? 0 : 0) + secondMenusPax(d.second_menus),
+        secondMenusPax: secondMenusPax(d.second_menus),
         twoServices: !!d.second_service_type,
         mealTypes: d.meal_types ?? [],
         menu: d.menu_details || ev.menu_description,
@@ -217,7 +222,8 @@ export async function loadCalendarEntries(supabase: DB, companyIds: string[], st
       setupTime: hhmm(ev.setup_time),
       venue: ev.location,
       pic: ev.pic_name,
-      pax: ev.pax_count ?? 0,
+      pax: (ev.pax_count ?? 0) + secondMenusPax(ev.second_menus),
+      secondMenusPax: secondMenusPax(ev.second_menus),
       twoServices: !!ev.second_service_type,
       mealTypes: ev.meal_types ?? [],
       menu: ev.menu_description,
