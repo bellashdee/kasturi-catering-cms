@@ -667,3 +667,24 @@ export async function generateSupplierPayments(companyId: string, periodMonth: s
     return { created, skipped };
   }, "Could not open the payment vouchers. Please try again.");
 }
+
+/** Attaches (or replaces) the invoice / agreement / bill, or the payment proof, of a payment. */
+export async function attachPaymentDocument(paymentId: string, kind: "invoice" | "proof", documentId: string) {
+  const { supabase } = await requireUser();
+  const { data: current } = await supabase.from("finance_payments").select("company_id, category").eq("id", paymentId).maybeSingle();
+  if (!current) throw new Error("Payment not found.");
+  await requireFinanceAdmin(supabase, current.company_id, current.category);
+  const { error } = await supabase
+    .from("finance_payments")
+    .update(kind === "invoice" ? { document_id: documentId } : { proof_document_id: documentId })
+    .eq("id", paymentId);
+  if (error) throw error;
+  await logTaskAudit({
+    companyId: current.company_id,
+    relatedTable: "finance_payments",
+    relatedId: paymentId,
+    action: kind === "invoice" ? "invoice_uploaded" : "proof_uploaded",
+    newValue: kind === "invoice" ? "Invoice / agreement uploaded" : "Payment proof uploaded",
+  });
+  revalidatePaymentPaths(paymentId);
+}

@@ -20,7 +20,7 @@ import { todayInMalaysia } from "@/lib/driverAttendance/date";
 import { SectionCard } from "@/components/dashboard/SectionCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DocumentViewLink } from "@/components/shared/DocumentViewLink";
-import { MarkPaidForm, VoucherUpload } from "@/components/finance/PaymentActionsPanel";
+import { MarkPaidForm, PaymentDocumentUpload, VoucherUpload } from "@/components/finance/PaymentActionsPanel";
 import { PaymentRowActions } from "@/components/finance/PaymentRowActions";
 import { PrintDocumentButton } from "@/components/shared/PrintDocumentButton";
 import { buildVoucherLines } from "@/lib/procurement/vouchers";
@@ -211,14 +211,20 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
           <div>
             <dt className={labelClass}>{category === "utility" ? "Bill" : category === "rental" ? "Agreement / invoice" : "Invoice"}</dt>
             <dd className="mt-0.5">{payment.document_id ? <DocumentViewLink documentId={payment.document_id} /> : <span className="text-text-muted">None</span>}</dd>
+            <PaymentDocumentUpload paymentId={id} companyId={payment.company_id} kind="invoice" hasFile={!!payment.document_id} />
           </div>
           <div>
             <dt className={labelClass}>Payment Voucher</dt>
             <dd className="mt-0.5">{payment.voucher_document_id ? <DocumentViewLink documentId={payment.voucher_document_id} /> : <span className="text-text-muted">None</span>}</dd>
+            <a href="#voucher-upload" className="mt-1 inline-flex h-10 items-center gap-2 rounded-lg border border-primary bg-surface px-4 text-[13px] font-semibold text-primary hover:bg-primary/5">
+              <span aria-hidden="true">⬆</span>
+              {payment.voucher_document_id ? "Replace voucher" : "Upload voucher"}
+            </a>
           </div>
           <div>
             <dt className={labelClass}>Payment Proof</dt>
             <dd className="mt-0.5">{payment.proof_document_id ? <DocumentViewLink documentId={payment.proof_document_id} /> : <span className="text-text-muted">None</span>}</dd>
+            <PaymentDocumentUpload paymentId={id} companyId={payment.company_id} kind="proof" hasFile={!!payment.proof_document_id} />
           </div>
         </dl>
       </SectionCard>
@@ -229,6 +235,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
         </SectionCard>
       )}
 
+      <div id="voucher-upload" />
       <SectionCard title={payment.voucher_document_id ? "Replace Payment Voucher" : "Upload Payment Voucher"}>
         <VoucherUpload paymentId={id} companyId={payment.company_id} companyName={payment.companies?.name ?? ""} currentVoucherNo={payment.voucher_number} />
       </SectionCard>

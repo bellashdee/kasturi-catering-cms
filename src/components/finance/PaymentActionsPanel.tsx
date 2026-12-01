@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { uploadDocument, fileTypeFromMime } from "@/lib/documents/upload";
-import { attachPaymentVoucher, recordPayment } from "@/lib/finance/paymentActions";
+import { attachPaymentDocument, attachPaymentVoucher, recordPayment } from "@/lib/finance/paymentActions";
 import { formatRM } from "@/lib/finance/payments";
 import { requestExtraction } from "@/lib/importFlow/extractClient";
+import { FileUploadButton } from "@/components/shared/FileUploadButton";
 
 const inputClass = "mt-1 h-9 w-full rounded-lg border border-border-strong px-2 text-[13px]";
 const labelClass = "text-[12px] font-semibold text-text-secondary";
@@ -107,7 +108,7 @@ export function MarkPaidForm({ paymentId, companyId, maxDate, total, paidSoFar, 
             </div>
             <div>
               <label className={labelClass}>Receipt / Payment Proof (where applicable)</label>
-              <input type="file" accept="application/pdf,image/*" onChange={(e) => patch(r.key, { proof: e.target.files?.[0] ?? null })} className="mt-1 block w-full text-[13px]" />
+              <FileUploadButton file={r.proof} onChange={(f) => patch(r.key, { proof: f })} label="Upload receipt / proof (PDF / file)" />
             </div>
           </div>
         </div>
@@ -194,7 +195,7 @@ export function VoucherUpload({ paymentId, companyId, companyName, currentVouche
       {error && <div className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2 text-xs text-danger">{error}</div>}
       <div>
         <label className={labelClass}>Payment Voucher (PDF / Excel / CSV / screenshot / photo)</label>
-        <input type="file" accept="application/pdf,image/*,.xlsx,.xls,.csv" onChange={(e) => { setFile(e.target.files?.[0] ?? null); setDocumentId(null); setWarning(null); setConfirmed(false); }} className="mt-1 block w-full text-[13px]" />
+        <FileUploadButton file={file} onChange={(f) => { setFile(f); setDocumentId(null); setWarning(null); setConfirmed(false); }} label="Upload voucher (PDF / file)" />
       </div>
       {file && !documentId && (
         <div className="flex justify-end">
@@ -228,6 +229,38 @@ export function VoucherUpload({ paymentId, companyId, companyName, currentVouche
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/** Upload (or replace) one document of a payment: the invoice / agreement / bill, or the payment proof. */
+export function PaymentDocumentUpload({ paymentId, companyId, kind, hasFile }: { paymentId: string; companyId: string; kind: "invoice" | "proof"; hasFile: boolean }) {
+  const router = useRouter();
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(f: File | null) {
+    setFile(f);
+    setError(null);
+    if (!f) return;
+    setBusy(true);
+    try {
+      const doc = await uploadDocument({ companyId, module: "finance", fileType: fileTypeFromMime(f), file: f });
+      await attachPaymentDocument(paymentId, kind, doc.id);
+      setFile(null);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not upload the file.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div>
+      <FileUploadButton file={busy ? file : null} onChange={(f) => void save(f)} disabled={busy} label={busy ? "Uploading..." : hasFile ? "Replace (PDF / file)" : "Upload PDF / file"} />
+      {error && <div className="mt-1 text-[12px] text-danger">{error}</div>}
     </div>
   );
 }
