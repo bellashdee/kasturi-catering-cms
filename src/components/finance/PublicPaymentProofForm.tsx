@@ -189,7 +189,7 @@ export function PublicPaymentProofForm({ companySlug }: { companySlug: string })
       )}
       {editing && (
         <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2.5 text-[14px] text-text">
-          <span className="font-semibold">Editing the payment for invoice {editing.invoiceNumber}.</span> Change what is wrong, then press Save changes. Press Cancel to leave it as it was.
+          <span className="font-semibold">Editing the payment for invoice {editing.invoiceNumber}.</span> Change what is wrong (the sales agent name too), then press Save changes. Press Cancel to leave it as it was.
         </div>
       )}
       {error && <div className="rounded-lg border border-danger/30 bg-danger-bg px-3 py-2.5 text-[14px] text-danger">{error}</div>}

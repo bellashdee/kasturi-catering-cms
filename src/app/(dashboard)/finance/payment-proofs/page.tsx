@@ -164,7 +164,7 @@ export default async function PaymentProofsPage({ searchParams }: { searchParams
                     defaultDate={p.payment_date}
                     today={today}
                     printDetails={printDetailsOf(p as unknown as ProofRow, customerOf(p))}
-                    details={{ invoiceNumber: p.invoice_number, paymentDate: p.payment_date, paymentMethod: p.payment_method, amount: p.amount !== null ? Number(p.amount) : null, reference: p.reference, remarks: p.remarks }}
+                    details={{ salesAgent: p.sales_agent, invoiceNumber: p.invoice_number, paymentDate: p.payment_date, paymentMethod: p.payment_method, amount: p.amount !== null ? Number(p.amount) : null, reference: p.reference, remarks: p.remarks }}
                   />
                 </div>
               );

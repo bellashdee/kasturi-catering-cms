@@ -375,13 +375,15 @@ export async function deleteMyPaymentProof(companySlug: string, id: string, key:
 /** The office corrects what a sales agent typed on a proof that waits for review (the invoice is matched again by its number). */
 export async function updatePaymentProofDetails(
   proofId: string,
-  input: { invoiceNumber: string; paymentDate: string; paymentMethod: string; amount?: number; reference?: string; remarks?: string },
+  input: { salesAgent?: string; invoiceNumber: string; paymentDate: string; paymentMethod: string; amount?: number; reference?: string; remarks?: string },
 ): Promise<Result> {
   try {
     const { supabase } = await requireUser();
     const { data: proof, error } = await supabase.from("payment_proof_submissions").select("*").eq("id", proofId).single();
     if (error || !proof) throw new Error("This payment proof was not found.");
     if (proof.status !== "pending") throw new Error("This payment proof has already been reviewed.");
+    const salesAgent = input.salesAgent?.trim() || proof.sales_agent;
+    if (salesAgent !== proof.sales_agent && !SALES_AGENTS.includes(salesAgent)) throw new Error("Choose the sales agent from the list.");
     const invoiceNumber = clean(input.invoiceNumber, 100);
     if (!invoiceNumber) throw new Error("Enter the invoice number.");
     const paymentDate = confirmedPaymentDate(input.paymentDate || undefined);
@@ -393,14 +395,14 @@ export async function updatePaymentProofDetails(
     const { data: invoice } = await supabase.from("customer_invoices").select("id").eq("company_id", proof.company_id).ilike("invoice_number", escaped).limit(1).maybeSingle();
     const { data: saved, error: saveError } = await supabase
       .from("payment_proof_submissions")
-      .update({ invoice_number: invoiceNumber, customer_invoice_id: invoice?.id ?? null, payment_date: paymentDate, payment_method: input.paymentMethod, amount: input.amount, reference, remarks, edited_at: new Date().toISOString() })
+      .update({ sales_agent: salesAgent, invoice_number: invoiceNumber, customer_invoice_id: invoice?.id ?? null, payment_date: paymentDate, payment_method: input.paymentMethod, amount: input.amount, reference, remarks, edited_at: new Date().toISOString() })
       .eq("id", proofId)
       .eq("status", "pending")
       .select("id");
     if (saveError) throw saveError;
     if (!saved || saved.length === 0) throw new Error("This payment proof has already been reviewed.");
-    const before = `${proof.invoice_number} · RM ${Number(proof.amount ?? 0).toFixed(2)} · ${proof.payment_date} · ${proof.reference ?? "-"}`;
-    await recordAudit({ companyId: proof.company_id, relatedTable: "payment_proof_submissions", relatedId: proofId, action: "edited", previousValue: before, newValue: `${invoiceNumber} · RM ${input.amount.toFixed(2)} · ${paymentDate} · ${reference ?? "-"}` });
+    const before = `${proof.sales_agent} · ${proof.invoice_number} · RM ${Number(proof.amount ?? 0).toFixed(2)} · ${proof.payment_date} · ${proof.reference ?? "-"}`;
+    await recordAudit({ companyId: proof.company_id, relatedTable: "payment_proof_submissions", relatedId: proofId, action: "edited", previousValue: before, newValue: `${salesAgent} · ${invoiceNumber} · RM ${input.amount.toFixed(2)} · ${paymentDate} · ${reference ?? "-"}` });
     revalidatePath("/finance/payment-proofs");
     return { ok: true };
   } catch (err) {

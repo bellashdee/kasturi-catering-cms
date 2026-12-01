@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { approvePaymentProof, deletePaymentProof, getPaymentProofUrl, rejectPaymentProof, updatePaymentProofDetails } from "@/lib/finance/paymentProofActions";
 import { PAYMENT_METHOD_LABEL, PAYMENT_REMARK_OPTIONS } from "@/lib/finance/paymentProof";
+import { SALES_AGENTS } from "@/lib/catering/constants";
 import { formatPrice } from "@/lib/format";
 import { Select } from "@/components/ui/Select";
 import { PrintProofButton } from "@/components/finance/PrintProofButton";
@@ -12,7 +13,7 @@ import type { ProofPrintDetails } from "@/lib/finance/printProof";
 
 export type InvoiceOption = { id: string; label: string; outstanding: number };
 /** What the sales agent typed, which the office can correct before approving. */
-export type ProofDetails = { invoiceNumber: string; paymentDate: string; paymentMethod: string; amount: number | null; reference: string | null; remarks: string | null };
+export type ProofDetails = { salesAgent: string; invoiceNumber: string; paymentDate: string; paymentMethod: string; amount: number | null; reference: string | null; remarks: string | null };
 
 /** One pending proof: look at it, choose / confirm the invoice, the amount and the date, then approve (records the payment) or reject. */
 export function PaymentProofReviewRow({
@@ -44,6 +45,7 @@ export function PaymentProofReviewRow({
   const [busy, setBusy] = useState<"view" | "approve" | "reject" | "save" | "delete" | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState(() => ({
+    salesAgent: details?.salesAgent ?? "",
     invoiceNumber: details?.invoiceNumber ?? "",
     paymentDate: details?.paymentDate ?? defaultDate,
     paymentMethod: details?.paymentMethod ?? "",
@@ -86,7 +88,8 @@ export function PaymentProofReviewRow({
     setEditing(false);
     setError(null);
     setForm({
-      invoiceNumber: details?.invoiceNumber ?? "",
+      salesAgent: details?.salesAgent ?? "",
+    invoiceNumber: details?.invoiceNumber ?? "",
       paymentDate: details?.paymentDate ?? defaultDate,
       paymentMethod: details?.paymentMethod ?? "",
       amount: details?.amount !== null && details?.amount !== undefined ? String(details.amount) : "",
@@ -132,6 +135,11 @@ export function PaymentProofReviewRow({
       <div className="mt-3 flex flex-col gap-3 rounded-lg border border-primary/40 bg-primary/5 p-3">
         <div className="text-[13px] font-bold text-text">Edit what the sales agent sent</div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <label className="text-[12.5px] font-semibold text-text-secondary">Sales agent
+            <Select value={form.salesAgent} onChange={set("salesAgent")} className={`${field} mt-1 block w-full`}>
+              {[...new Set([...SALES_AGENTS, ...(form.salesAgent ? [form.salesAgent] : [])])].map((a) => <option key={a} value={a}>{a}</option>)}
+            </Select>
+          </label>
           <label className="text-[12.5px] font-semibold text-text-secondary">Invoice no.
             <input value={form.invoiceNumber} onChange={set("invoiceNumber")} maxLength={100} className={`${field} mt-1 block w-full`} />
           </label>
