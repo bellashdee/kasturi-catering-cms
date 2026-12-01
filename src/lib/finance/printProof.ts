@@ -44,9 +44,30 @@ function printInFrame(setup: (frame: HTMLIFrameElement) => void, waitForImage: b
   setup(frame);
 }
 
+/** The pages of a PDF as pictures (at most 6 pages), drawn in the browser. */
+async function pdfPagesAsImages(blob: Blob): Promise<string[]> {
+  const { getDocumentProxy } = await import("unpdf");
+  const pdf = await getDocumentProxy(new Uint8Array(await blob.arrayBuffer()));
+  const out: string[] = [];
+  for (let n = 1; n <= Math.min(pdf.numPages, 6); n++) {
+    const page = await pdf.getPage(n);
+    const viewport = page.getViewport({ scale: 2 });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) break;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport, canvas } as unknown as Parameters<typeof page.render>[0]).promise;
+    out.push(canvas.toDataURL("image/png"));
+  }
+  return out;
+}
+
 /**
- * Prints a payment proof. A picture (receipt / transfer slip photo) is printed on one page under the payment details;
- * a PDF is printed as it is.
+ * Prints a payment proof: the payment details on top and the proof under them, for a picture (receipt / transfer slip photo)
+ * and for a PDF alike (its pages are drawn as pictures; when that is not possible the PDF is printed as it is).
  */
 export async function printPaymentProof(proofId: string, d: ProofPrintDetails): Promise<{ ok: boolean; error?: string }> {
   const r = await getPaymentProofUrl(proofId);
@@ -65,13 +86,23 @@ export async function printPaymentProof(proofId: string, d: ProofPrintDetails): 
   const type = blob.type || "";
   const isPdf = type.includes("pdf") || /\.pdf(\?|$)/i.test(r.url);
 
+  // a PDF (e.g. an online-banking slip) is turned into pictures of its pages, so it prints like a photo: the payment details on top
+  let pages: string[] = [];
   if (isPdf) {
-    printInFrame((f) => (f.src = fileUrl), false);
-    return { ok: true };
-  }
-  if (!type.startsWith("image/")) {
+    try {
+      pages = await pdfPagesAsImages(blob);
+    } catch {
+      pages = [];
+    }
+    if (pages.length === 0) {
+      printInFrame((f) => (f.src = fileUrl), false);
+      return { ok: true };
+    }
+  } else if (!type.startsWith("image/")) {
     window.open(fileUrl, "_blank", "noopener");
     return { ok: true };
+  } else {
+    pages = [fileUrl];
   }
 
   const rows: [string, string | null | undefined][] = [
@@ -99,7 +130,10 @@ table{border-collapse:collapse;font-size:12px;margin-bottom:10px}
 th{text-align:left;padding:2px 14px 2px 0;color:#555;font-weight:600;vertical-align:top;white-space:nowrap}
 td{padding:2px 0;white-space:pre-line}
 img{display:block;max-width:100%;max-height:205mm;margin:0 auto;object-fit:contain}
-</style></head><body><h1>Payment proof</h1><table>${table}</table><img src="${fileUrl}" alt="Payment proof"></body></html>`;
+img.next{max-height:270mm;page-break-before:always;break-before:page}
+</style></head><body><h1>Payment proof</h1><table>${table}</table>${pages
+    .map((src, i) => `<img src="${src}" alt="Payment proof${pages.length > 1 ? ` page ${i + 1}` : ""}"${i > 0 ? ' class="next"' : ""}>`)
+    .join("")}</body></html>`;
   printInFrame((f) => (f.srcdoc = html), true);
   return { ok: true };
 }
