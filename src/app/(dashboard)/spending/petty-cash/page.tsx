@@ -80,7 +80,7 @@ export default async function PettyCashPage({ searchParams }: { searchParams: Pr
   if (!session) redirect("/login");
 
   const supabase = await createClient();
-  const { isHolder, seeAll } = await pettyCashAccess(supabase, session.userId);
+  const { isHolder, seeAll, viewAll } = await pettyCashAccess(supabase, session.userId);
   const canClaims = canAccessModule(session.allowedModules, "finance-admin");
   const sp = await searchParams;
 
@@ -110,8 +110,10 @@ export default async function PettyCashPage({ searchParams }: { searchParams: Pr
   // whose petty cash this is: only that person's money, spending and claims are read, so nobody else's is ever mixed in.
   // Only Ms. Penny and Ms. Nabilah may choose another person or look at everyone's; everybody else is kept to their own.
   const own = ownIdentity(people, session.userId, session.fullName);
-  const everyone = seeAll && sp.all === "1";
-  const who = seeAll ? (everyone ? { name: "", position: "" } : chosenHolder(sp, holders, session.userId)) : { name: own.name, position: (sp.position ?? "").trim() || own.position };
+  const ownKey = own.name.trim().replace(/\s+/g, " ").toUpperCase();
+  // Mr. Adlan may also look at anyone's (view only: he cannot change or delete another person's entries)
+  const everyone = viewAll && sp.all === "1";
+  const who = viewAll ? (everyone ? { name: "", position: "" } : chosenHolder(sp, holders, session.userId)) : { name: own.name, position: (sp.position ?? "").trim() || own.position };
   const shownScope = !!who.name || everyone;
   const pattern = who.name ? likeExact(who.name) : "";
 
@@ -292,7 +294,7 @@ export default async function PettyCashPage({ searchParams }: { searchParams: Pr
         </div>
       )}
 
-      <PettyCashHolderBar holders={holders} holder={who.name} month={month} months={months} hidden={{ company: sp.company ?? "", status: statusParam ?? "", q: sp.q ?? "", sort: sp.sort ?? "", dir: sp.dir ?? "" }} lockName={!seeAll} canSeeAll={seeAll} everyone={everyone}>
+      <PettyCashHolderBar holders={holders} holder={who.name} month={month} months={months} hidden={{ company: sp.company ?? "", status: statusParam ?? "", q: sp.q ?? "", sort: sp.sort ?? "", dir: sp.dir ?? "" }} lockName={!viewAll} canSeeAll={viewAll} everyone={everyone}>
         {shownScope && (
           <span>
             {everyone ? "Everyone's balance" : <>Balance of {who.name}</>}: <strong className={totalBalance < 0 ? "text-danger" : "text-text"}>{formatPrice(totalBalance)}</strong>
@@ -481,7 +483,11 @@ export default async function PettyCashPage({ searchParams }: { searchParams: Pr
                           )}</td>
                         <td className="min-w-[11rem] px-3 py-2.5">
                           {r.bookId ? (
-                            <OperationPettyCashRowActions id={r.bookId} editHref={editHref(r.bookId)} />
+                            seeAll || r.names.some((n) => n.trim().replace(/\s+/g, " ").toUpperCase() === ownKey) ? (
+                              <OperationPettyCashRowActions id={r.bookId} editHref={editHref(r.bookId)} />
+                            ) : (
+                              <span className="text-[11.5px] text-text-muted">View only</span>
+                            )
                           ) : (
                             <div className="flex flex-col items-start gap-1.5">
                               {r.claim && (seeAll ? <PettyCashPaymentAction transactionId={r.claim.id} paymentStatus={r.claim.status} paid={{ paymentDate: r.claim.paymentDate, paymentMethod: r.claim.paidMethod, paymentReference: r.claim.paymentReference, paymentRemarks: r.claim.paymentRemarks }} /> : <span className="text-[12px] text-text-muted">—</span>)}

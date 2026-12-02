@@ -30,6 +30,9 @@ import { TotalOrigin, type TotalPart } from "@/components/shared/TotalOrigin";
 import { autoCountOrigin, billList } from "@/lib/origin/kinds";
 import { FinanceAdminSubNav } from "@/components/finance/FinanceAdminSubNav";
 import { AddInvoiceRevenueButton, BudgetForm, CostForm, EntryActions, PrintButton, RevenueForm } from "@/components/finance/EventPnlForms";
+import { EventPettyCashAttach, type PettyCashPick } from "@/components/finance/EventPettyCashAttach";
+import { pettyCashAccess } from "@/lib/pettyCash/access";
+import { autoCountNoFrom } from "@/lib/finance/autocountCosts";
 
 const money = (n: number) => formatRM(n);
 const date = (d: string) => d.split("-").reverse().join("/");
@@ -70,6 +73,43 @@ export default async function EventPnlDetailPage({ params }: { params: Promise<{
   if (actorIds.length > 0) {
     const { data: people } = await supabase.from("profiles").select("id, full_name").in("id", actorIds);
     for (const p of people ?? []) actors.set(p.id, p.full_name);
+  }
+
+  // everyone's petty cash spending, for whoever may see it all (Ms. Penny, Ms. Nabilah, Mr. Adlan): attach it to this event
+  const { viewAll: pettyViewAll } = await pettyCashAccess(supabase, session.userId);
+  let petty: { eventNo: string; attached: PettyCashPick[]; available: PettyCashPick[] } | null = null;
+  if (pettyViewAll) {
+    const { data: ev } = await supabase.from("catering_events").select("autocount_invoice_no, event_date").eq("id", id).maybeSingle();
+    const eventNo = autoCountNoFrom(ev?.autocount_invoice_no);
+    const around = (days: number) => {
+      const d = new Date(`${ev?.event_date ?? new Date().toISOString().slice(0, 10)}T12:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + days);
+      return d.toISOString().slice(0, 10);
+    };
+    const { data: pc } = await supabase
+      .from("operation_petty_cash")
+      .select("id, company_id, shared_company_ids, entry_date, amount, description, category, person_name, document_id, autocount_invoice_no, companies(name)")
+      .eq("entry_type", "expense")
+      .gte("entry_date", around(-60))
+      .lte("entry_date", around(30))
+      .order("entry_date", { ascending: false })
+      .limit(500);
+    const sameCompany = (r: { company_id: string; shared_company_ids: string[] | null }) => r.company_id === event.company_id || (r.shared_company_ids ?? []).includes(event.company_id);
+    const pick = (r: NonNullable<typeof pc>[number]): PettyCashPick => ({
+      id: r.id,
+      date: r.entry_date,
+      person: r.person_name?.trim() || "—",
+      description: [r.category, r.description].filter(Boolean).join(" · "),
+      amount: Number(r.amount),
+      documentId: r.document_id,
+      companyName: r.companies?.name ?? "",
+    });
+    const rows = (pc ?? []).filter(sameCompany);
+    petty = {
+      eventNo,
+      attached: eventNo ? rows.filter((r) => autoCountNoFrom(r.autocount_invoice_no) === eventNo).map(pick) : [],
+      available: rows.filter((r) => !autoCountNoFrom(r.autocount_invoice_no)).map(pick),
+    };
   }
 
   const countedInvoiceIds = new Set(detail.revenue.map((r) => r.customer_invoice_id).filter(Boolean));
@@ -272,6 +312,22 @@ export default async function EventPnlDetailPage({ params }: { params: Promise<{
               </tbody>
             </table>
           </div>
+        </SectionCard>
+      )}
+
+      {petty && (
+        <SectionCard title="Attach petty cash spending" noPrint>
+          <p className="mb-3 text-[12px] text-text-muted">
+            Everyone&apos;s petty cash spending from 60 days before to 30 days after the event. Attach one and it counts as a direct cost of this event
+            (it gets the event&apos;s AutoCount Invoice No.{petty.eventNo ? ` ${petty.eventNo}` : ""}); the entry itself stays with the person who spent it.
+          </p>
+          {petty.eventNo ? (
+            <EventPettyCashAttach eventId={id} attached={petty.attached} available={petty.available} />
+          ) : (
+            <div className="rounded-lg border border-warning/40 bg-warning-bg px-3 py-2 text-[12.5px] text-warning">
+              This event has no AutoCount Invoice No. yet. Key it in on the event (Catering → the event → Edit), then attach the petty cash here.
+            </div>
+          )}
         </SectionCard>
       )}
 

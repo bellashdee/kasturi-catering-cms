@@ -7,10 +7,15 @@ type DB = SupabaseClient<Database>;
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ").toUpperCase();
 
-/** Whether the person holds a petty cash, and whether they may see everyone's (only Ms. Penny and Ms. Nabilah may). */
-export async function pettyCashAccess(supabase: DB, userId: string): Promise<{ isHolder: boolean; seeAll: boolean }> {
-  const { data } = await supabase.from("operation_petty_cash_access").select("can_see_all").eq("user_id", userId).maybeSingle();
-  return { isHolder: !!data, seeAll: data?.can_see_all === true };
+/**
+ * Whether the person holds a petty cash, whether they may see and work on everyone's (seeAll: only Ms. Penny and Ms. Nabilah), and
+ * whether they may look at everyone's without changing it (viewAll: also the purchaser Mr. Adlan, who attaches petty cash spending
+ * to the Event P&L).
+ */
+export async function pettyCashAccess(supabase: DB, userId: string): Promise<{ isHolder: boolean; seeAll: boolean; viewAll: boolean }> {
+  const { data } = await supabase.from("operation_petty_cash_access").select("can_see_all, can_view_all").eq("user_id", userId).maybeSingle();
+  const seeAll = data?.can_see_all === true;
+  return { isHolder: !!data, seeAll, viewAll: seeAll || data?.can_view_all === true };
 }
 
 /**
