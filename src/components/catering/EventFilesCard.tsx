@@ -8,7 +8,18 @@ import { EVENT_FILE_KINDS, EVENT_FILE_LABEL, type EventFile, type EventFileKind 
 import { DocumentViewLink } from "@/components/shared/DocumentViewLink";
 import { formatMalaysiaDateTime } from "@/lib/format";
 
-const ACCEPT = "application/pdf,image/*,.xlsx,.xls,.csv,.doc,.docx";
+// PDF and Word first (the file types and their names, so the picker of a phone also lets Word files through), then photos and Excel
+const ACCEPT = [
+  "application/pdf",
+  ".pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".doc",
+  ".docx",
+  "image/*",
+  ".xlsx",
+  ".xls",
+].join(",");
 const HINT: Record<EventFileKind, string> = {
   catering_invoice: "The customer invoice of this event (AutoCount PDF, photo or scan).",
   catering_beo: "The Banquet Event Order: the final arrangement for the kitchen, service and logistics.",
@@ -62,7 +73,7 @@ export function EventFilesCard({ eventId, companyId, files, canRemoveAll }: { ev
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-[14px] font-bold text-text">{EVENT_FILE_LABEL[kind]} <span className="font-semibold text-text-muted">({list.length})</span></div>
-                <div className="text-[12px] text-text-muted">{HINT[kind]}</div>
+                <div className="text-[12px] text-text-muted">{HINT[kind]} PDF or Word (photo / Excel also accepted).</div>
               </div>
               <label className={`inline-flex h-9 cursor-pointer items-center rounded-lg bg-primary px-3.5 text-[13px] font-semibold text-white ${busy === kind ? "pointer-events-none opacity-60" : ""}`}>
                 {busy === kind ? "Uploading…" : `Upload ${EVENT_FILE_LABEL[kind]}`}
