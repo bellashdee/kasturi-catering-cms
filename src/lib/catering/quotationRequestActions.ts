@@ -313,3 +313,25 @@ export async function searchFormCustomers(companySlug: string, text: string): Pr
     return [];
   }
 }
+
+/**
+ * The contact details of a saved customer, to fill the form when a customer is chosen. Only for someone signed in to the dashboard who can
+ * open that company's customers (read with their own access); a visitor of the public link gets nothing, so the customers' details never leak.
+ */
+export async function savedCustomerContact(companySlug: string, customerId: string): Promise<{ contactPerson: string; phone: string; email: string; address: string } | null> {
+  try {
+    const company = INTAKE_COMPANIES[companySlug];
+    if (!company || company.fixedCustomer || !/^[0-9a-f-]{36}$/i.test(customerId)) return null;
+    const { createClient } = await import("@/lib/supabase/server");
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return null;
+    const { data } = await supabase.from("customers").select("contact_person, phone, email, billing_address, delivery_address").eq("id", customerId).eq("company_id", company.id).maybeSingle();
+    if (!data) return null;
+    return { contactPerson: data.contact_person ?? "", phone: data.phone ?? "", email: data.email ?? "", address: data.billing_address || data.delivery_address || "" };
+  } catch {
+    return null;
+  }
+}

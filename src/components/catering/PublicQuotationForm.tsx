@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { requestAttachmentUpload, searchFormCustomers, submitQuotationRequest } from "@/lib/catering/quotationRequestActions";
+import { requestAttachmentUpload, savedCustomerContact, searchFormCustomers, submitQuotationRequest } from "@/lib/catering/quotationRequestActions";
 import { submitCustomerIntake } from "@/lib/catering/intakeActions";
 import { EVENT_TYPE_OPTIONS, ACTIVE_SALES_AGENTS } from "@/lib/catering/constants";
 import { dayAmount, type EventDay } from "@/lib/catering/days";
@@ -64,6 +64,29 @@ export function PublicQuotationForm({ companySlug, fixedCustomer, fixedAgent }: 
   const [newCustomer, setNewCustomer] = useState<NewCustomer>(emptyCustomer);
   const [customerBusy, setCustomerBusy] = useState(false);
   const [customerMessage, setCustomerMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // whether the chosen customer's details were filled in (only for someone signed in to the dashboard)
+  const [autoFilled, setAutoFilled] = useState(false);
+
+  /** A saved customer is chosen: for a signed-in staff member, the customer's contact details fill the boxes still empty. */
+  async function chooseCustomer(m: { id: string; name: string }) {
+    setForm((f) => ({ ...f, customerName: m.name, customerId: m.id }));
+    setShowMatches(false);
+    setAutoFilled(false);
+    const c = await savedCustomerContact(companySlug, m.id);
+    if (!c) return;
+    setForm((f) =>
+      f.customerId !== m.id
+        ? f
+        : {
+            ...f,
+            picName: f.picName?.trim() ? f.picName : c.contactPerson,
+            picPhone: f.picPhone?.trim() ? f.picPhone : c.phone,
+            contactEmail: f.contactEmail?.trim() ? f.contactEmail : c.email,
+            companyAddress: f.companyAddress?.trim() ? f.companyAddress : c.address,
+          },
+    );
+    setAutoFilled(true);
+  }
 
   useEffect(() => {
     if (fixedCustomer || form.customerId) return;
@@ -259,7 +282,7 @@ export function PublicQuotationForm({ companySlug, fixedCustomer, fixedAgent }: 
               required
               maxLength={200}
               value={form.customerName}
-              onChange={(e) => { setForm((f) => ({ ...f, customerName: e.target.value, customerId: "" })); setShowMatches(true); }}
+              onChange={(e) => { setForm((f) => ({ ...f, customerName: e.target.value, customerId: "" })); setShowMatches(true); setAutoFilled(false); }}
               onFocus={() => setShowMatches(true)}
               onBlur={() => setTimeout(() => setShowMatches(false), 150)}
               autoComplete="off"
@@ -269,7 +292,7 @@ export function PublicQuotationForm({ companySlug, fixedCustomer, fixedAgent }: 
               <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-border bg-surface shadow-lg">
                 {matches.map((m) => (
                   <li key={m.id}>
-                    <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setForm((f) => ({ ...f, customerName: m.name, customerId: m.id })); setShowMatches(false); }} className="block w-full px-3 py-2 text-left text-sm text-text hover:bg-surface-alt">
+                    <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => void chooseCustomer(m)} className="block w-full px-3 py-2 text-left text-sm text-text hover:bg-surface-alt">
                       {m.name}
                     </button>
                   </li>
@@ -277,7 +300,11 @@ export function PublicQuotationForm({ companySlug, fixedCustomer, fixedAgent }: 
               </ul>
             )}
             {form.customerId ? (
-              <p className="mt-1 text-xs text-success">Saved customer chosen: the contact details left empty below are filled from the customer record.</p>
+              <p className="mt-1 text-xs text-success">
+                {autoFilled
+                  ? "Saved customer chosen: the details below are filled from the customer record. Check them and change anything that is different for this event."
+                  : "Saved customer chosen: the contact details left empty below are filled from the customer record (sign in to the dashboard to see them here)."}
+              </p>
             ) : form.customerName.trim().length >= 2 && matches.length === 0 ? (
               <p className="mt-1 text-xs text-text-muted">Not in the list? Use &quot;+ New customer&quot; above.</p>
             ) : null}
