@@ -21,6 +21,7 @@ import { SectionCard } from "@/components/dashboard/SectionCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { DocumentViewLink } from "@/components/shared/DocumentViewLink";
 import { MarkPaidForm, PaymentDocumentUpload, VoucherUpload } from "@/components/finance/PaymentActionsPanel";
+import { CancelMarkPaidButton, PaymentMadeActions, RemovePaymentDocumentButton } from "@/components/finance/PaymentEditControls";
 import { PaymentRowActions } from "@/components/finance/PaymentRowActions";
 import { PaymentVoucherButton } from "@/components/finance/PaymentVoucherButton";
 import { SendReceiptWhatsappButton } from "@/components/finance/SendReceiptWhatsappButton";
@@ -68,6 +69,9 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
   ]);
 
   const today = todayInMalaysia();
+  // Finance / Admin (and the supplier payment editors) may edit, cancel and delete what was keyed in
+  const manage = await supabase.rpc("user_can_manage_payments", { target_company_id: payment.company_id, target_category: payment.category });
+  const canEditPayments = (manage.error ? (await supabase.rpc("user_is_company_admin", { target_company_id: payment.company_id })).data : manage.data) === true;
   const totalAmount = Number(payment.amount);
   const paidSoFar = Math.round(parts.reduce((t, x) => t + Number(x.amount), 0) * 100) / 100;
   const balance = payment.status === "paid" ? 0 : Math.round(Math.max(totalAmount - paidSoFar, 0) * 100) / 100;
@@ -136,6 +140,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
           <div>
             <dt className={labelClass}>Payment Status</dt>
             <dd className="mt-0.5 font-semibold text-text">{payment.status === "paid" ? "Paid" : "Not paid yet"}</dd>
+            {canEditPayments && payment.status === "paid" && parts.length === 0 && <div className="mt-1"><CancelMarkPaidButton paymentId={id} /></div>}
           </div>
           <div>
             <dt className={labelClass}>Actual Payment Date</dt>
@@ -162,7 +167,8 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
                   <th className="px-2 py-1.5 text-right">Amount</th>
                   <th className="px-2 py-1.5">Reference</th>
                   <th className="px-2 py-1.5">Note</th>
-                  <th className="px-5 py-1.5">Receipt</th>
+                  <th className="px-2 py-1.5">Receipt</th>
+                  {canEditPayments && <th className="px-5 py-1.5">Change</th>}
                 </tr>
               </thead>
               <tbody>
@@ -172,7 +178,12 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
                     <td className="px-2 py-2 text-right font-semibold tabular-nums">{formatRM(Number(x.amount))}</td>
                     <td className="px-2 py-2">{x.reference_number ?? "—"}</td>
                     <td className="px-2 py-2 text-text-secondary">{x.notes || "—"}</td>
-                    <td className="px-5 py-2">{x.receipt_document_id ? <DocumentViewLink documentId={x.receipt_document_id} /> : <span className="text-text-muted">None</span>}</td>
+                    <td className="px-2 py-2">{x.receipt_document_id ? <DocumentViewLink documentId={x.receipt_document_id} /> : <span className="text-text-muted">None</span>}</td>
+                    {canEditPayments && (
+                      <td className="px-5 py-2">
+                        <PaymentMadeActions partId={x.id} companyId={payment.company_id} amount={Number(x.amount)} paidDate={x.payment_date ?? today} reference={x.reference_number} note={x.notes} hasReceipt={!!x.receipt_document_id} maxDate={today} />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -192,6 +203,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
             <dt className={labelClass}>{category === "utility" ? "Bill" : category === "rental" ? "Agreement / invoice" : "Invoice"}</dt>
             <dd className="mt-0.5">{payment.document_id ? <DocumentViewLink documentId={payment.document_id} /> : <span className="text-text-muted">None</span>}</dd>
             <PaymentDocumentUpload paymentId={id} companyId={payment.company_id} kind="invoice" hasFile={!!payment.document_id} />
+            {canEditPayments && payment.document_id && <RemovePaymentDocumentButton paymentId={id} kind="invoice" label={category === "utility" ? "bill" : "invoice"} />}
           </div>
           <div>
             <dt className={labelClass}>Payment Voucher</dt>
@@ -200,11 +212,13 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
               <span aria-hidden="true">⬆</span>
               {payment.voucher_document_id ? "Replace voucher" : "Upload voucher"}
             </a>
+            {canEditPayments && payment.voucher_document_id && <div><RemovePaymentDocumentButton paymentId={id} kind="voucher" label="voucher" /></div>}
           </div>
           <div>
             <dt className={labelClass}>Payment Proof</dt>
             <dd className="mt-0.5">{payment.proof_document_id ? <DocumentViewLink documentId={payment.proof_document_id} /> : <span className="text-text-muted">None</span>}</dd>
             <PaymentDocumentUpload paymentId={id} companyId={payment.company_id} kind="proof" hasFile={!!payment.proof_document_id} />
+            {canEditPayments && payment.proof_document_id && <RemovePaymentDocumentButton paymentId={id} kind="proof" label="payment proof" />}
           </div>
         </dl>
       </SectionCard>

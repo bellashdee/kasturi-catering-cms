@@ -240,8 +240,8 @@ export function PaymentDocumentUpload({ paymentId, companyId, kind, hasFile }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // the chosen file waits for Save (it can be viewed, replaced or cancelled first)
   async function save(f: File | null) {
-    setFile(f);
     setError(null);
     if (!f) return;
     setBusy(true);
@@ -259,7 +259,17 @@ export function PaymentDocumentUpload({ paymentId, companyId, kind, hasFile }: {
 
   return (
     <div>
-      <FileUploadButton file={busy ? file : null} onChange={(f) => void save(f)} disabled={busy} label={busy ? "Uploading..." : hasFile ? "Replace (PDF / file)" : "Upload PDF / file"} />
+      <FileUploadButton file={file} onChange={(f) => { setFile(f); setError(null); }} disabled={busy} label={hasFile ? "Replace (PDF / file)" : "Upload PDF / file"} />
+      {file && (
+        <div className="mt-1.5 flex gap-2">
+          <button type="button" disabled={busy} onClick={() => void save(file)} className="h-8 rounded-lg bg-primary px-3 text-[12.5px] font-bold text-white disabled:opacity-50">
+            {busy ? "Uploading…" : hasFile ? "Save (replace)" : "Save"}
+          </button>
+          <button type="button" disabled={busy} onClick={() => { setFile(null); setError(null); }} className="h-8 rounded-lg border border-border-strong px-3 text-[12.5px] font-semibold text-text">
+            Cancel
+          </button>
+        </div>
+      )}
       {error && <div className="mt-1 text-[12px] text-danger">{error}</div>}
     </div>
   );
