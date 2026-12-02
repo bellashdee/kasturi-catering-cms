@@ -48,6 +48,8 @@ import { DELIVERY_STATUS_LABEL } from "@/lib/driver/constants";
 import { RemoveAssignmentButton } from "@/components/catering/RemoveAssignmentButton";
 import { EventMenuFromPdf } from "@/components/catering/EventMenuFromPdf";
 import { DocumentViewLink } from "@/components/shared/DocumentViewLink";
+import { EventFilesCard } from "@/components/catering/EventFilesCard";
+import { EVENT_FILE_KINDS, type EventFile, type EventFileKind } from "@/lib/catering/eventFiles";
 
 function toDeliveryInitial(d: { scheduled_time: string | null; vehicle_id: string | null; driver_id: string | null; delivery_vendor_id: string | null; notes: string | null }) {
   return { scheduled_time: d.scheduled_time, vehicle_id: d.vehicle_id, driver_id: d.driver_id, delivery_vendor_id: d.delivery_vendor_id, notes: d.notes };
@@ -110,12 +112,26 @@ export default async function EventDetailPage({
   ]);
 
   // Event Profit & Loss (Finance / Admin, and the Quotation Request Inbox people) and who changed the event and when
-  const [{ data: canPnl }, { data: auditRows }, { data: menuPdfs }] = await Promise.all([
+  const [{ data: canPnl }, { data: auditRows }, { data: menuPdfs }, { data: fileRows }, { data: isCompanyAdmin }] = await Promise.all([
     supabase.rpc("user_can_manage_event_pnl", { target_company_id: event.company_id }),
     supabase.from("task_audit_log").select("id, action, previous_value, new_value, performed_by, created_at").eq("related_table", "catering_events").eq("related_id", id).order("created_at", { ascending: false }).limit(30),
     // the quotation / invoice PDFs the menu was read from
     supabase.from("documents").select("id, original_filename, uploaded_at").eq("related_table", "catering_events").eq("related_id", id).eq("module", "catering_menu").order("uploaded_at", { ascending: false }),
+    // the invoice and BEO files kept with the event for the staff to refer to
+    supabase.from("documents").select("id, module, original_filename, uploaded_at, uploaded_by").eq("related_table", "catering_events").eq("related_id", id).in("module", [...EVENT_FILE_KINDS]).order("uploaded_at", { ascending: false }),
+    supabase.rpc("user_is_company_admin", { target_company_id: event.company_id }),
   ]);
+  const uploaderIds = Array.from(new Set((fileRows ?? []).map((f) => f.uploaded_by).filter((x): x is string => !!x)));
+  const { data: uploaderRows } = uploaderIds.length ? await supabase.from("profiles").select("id, full_name").in("id", uploaderIds) : { data: [] };
+  const uploaderName = new Map((uploaderRows ?? []).map((p) => [p.id, p.full_name ?? "—"]));
+  const eventFiles: EventFile[] = (fileRows ?? []).map((f) => ({
+    id: f.id,
+    kind: f.module as EventFileKind,
+    name: f.original_filename,
+    uploadedAt: f.uploaded_at,
+    uploadedBy: (f.uploaded_by && uploaderName.get(f.uploaded_by)) || "—",
+    mine: f.uploaded_by === session.userId,
+  }));
   const editors = Array.from(new Set((auditRows ?? []).map((a) => a.performed_by).filter((x): x is string => !!x)));
   const { data: editorRows } = editors.length ? await supabase.from("profiles").select("id, full_name").in("id", editors) : { data: [] };
   const editorName = new Map((editorRows ?? []).map((p) => [p.id, p.full_name ?? "—"]));
@@ -261,6 +277,10 @@ export default async function EventDetailPage({
           )}
         </div>
       )}
+
+      <SectionCard title="Invoice & BEO">
+        <EventFilesCard eventId={id} companyId={event.company_id} files={eventFiles} canRemoveAll={isCompanyAdmin === true} />
+      </SectionCard>
 
       <SectionCard title="Menu from the quotation / invoice (PDF)">
         <EventMenuFromPdf
