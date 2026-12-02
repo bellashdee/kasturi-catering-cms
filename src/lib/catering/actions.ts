@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { assertValidAssignee } from "@/lib/driver/assignee";
 import type { Database } from "@/lib/supabase/types";
 import { SALES_AGENTS, isDateOnlyStatus } from "@/lib/catering/constants";
+import { DIRECT_JOB_AGENT } from "@/lib/catering/intake";
 import { recordAudit } from "@/lib/audit";
 import { dayAmount, dayPax, normalizeMenu, secondMenusOf, type EventDay, type SecondChoice } from "@/lib/catering/days";
 import { MEAL_TYPE_LABEL, SERVICE_TYPE_LABEL } from "@/lib/catering/constants";
@@ -139,7 +140,8 @@ function needsColumns(input: EventInput, allowUnanswered: boolean) {
 }
 
 function validateContact(input: Partial<EventInput>) {
-  if (input.salesAgent && !SALES_AGENTS.includes(input.salesAgent)) throw new Error("Select a sales agent from the list.");
+  // a direct job (JDT and the other jobs with no agent) has no sales agent
+  if (input.salesAgent && input.salesAgent !== DIRECT_JOB_AGENT && !SALES_AGENTS.includes(input.salesAgent)) throw new Error("Select a sales agent from the list.");
   if (input.pricePerPax !== undefined && !(input.pricePerPax >= 0)) throw new Error("The price per pax cannot be negative.");
 }
 
@@ -154,7 +156,7 @@ function contactColumns(input: Partial<EventInput>) {
     setup_time: input.setupTime || null,
     pic_name: clean(input.picName),
     pic_phone: clean(input.picPhone),
-    sales_agent: input.salesAgent || null,
+    sales_agent: input.salesAgent && input.salesAgent !== DIRECT_JOB_AGENT ? input.salesAgent : null,
     kitchen_setup: clean(input.kitchenSetup),
     catering_setup: clean(input.cateringSetup),
   };

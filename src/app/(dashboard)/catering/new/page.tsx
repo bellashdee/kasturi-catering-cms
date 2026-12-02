@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth";
 import { resolveCompanyScope } from "@/lib/companyScope";
 import { EventForm } from "@/components/catering/EventForm";
+import { DIRECT_JOB_AGENT } from "@/lib/catering/intake";
 import type { EventInput } from "@/lib/catering/actions";
 import type { EventDay } from "@/lib/catering/days";
 import { needsFormValue, requestNeeds, type CustomerNeedsValue } from "@/lib/catering/customerNeeds";
@@ -79,7 +80,8 @@ export default async function NewEventPage({
         eventAddress: r.event_address ?? "",
         picName: r.pic_name ?? "",
         picPhone: r.pic_phone ?? "",
-        salesAgent: r.sales_agent ?? "",
+        // a direct job (JDT) has no sales agent: the form shows "None"
+        salesAgent: r.sales_agent && r.sales_agent !== DIRECT_JOB_AGENT ? r.sales_agent : "",
         autocountQuotationNo: r.autocount_quotation_no ?? "",
         autocountInvoiceNo: r.autocount_invoice_no ?? "",
         endTime: days[days.length - 1]?.endTime,
