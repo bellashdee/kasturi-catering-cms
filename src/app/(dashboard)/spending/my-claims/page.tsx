@@ -158,7 +158,7 @@ export default async function MyClaimsPage({ searchParams }: { searchParams: Pro
   return (
     <SoftPage>
       <SoftHeader title="My Claims" subtitle={isOwn ? "Claim back what you bought for the company with your own money" : `The claims of ${staff}`} />
-      <SpendingSubNav hideFinance={!hasFinance} hidePettyCash={!hasFinance && !access.isHolder} />
+      <SpendingSubNav hideFinance={!hasFinance} hidePettyCash={!hasFinance && !access.isHolder} showEventTagging={access.viewAll} />
 
       {!isOwn ? null : companies.length === 0 ? (
         <EmptyRow text="Your staff record is not linked to your login yet. Please ask the HR admin to link it, then you can send your claims here." />

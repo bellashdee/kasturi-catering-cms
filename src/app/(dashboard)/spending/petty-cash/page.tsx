@@ -282,7 +282,7 @@ export default async function PettyCashPage({ searchParams }: { searchParams: Pr
     <SoftPage>
       <SoftHeader title="Petty Cash" subtitle="Money received, what was spent and what staff claimed, for one person's petty cash" />
 
-      <SpendingSubNav hideFinance={!canClaims} />
+      <SpendingSubNav hideFinance={!canClaims} showEventTagging={viewAll} />
       <UndoBanner />
 
       {overdueCount > 0 && (

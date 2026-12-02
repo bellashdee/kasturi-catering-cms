@@ -11,13 +11,15 @@ const TABS = [
   { href: "/spending/my-claims", label: "My Claims", finance: false, pettyCash: false, match: (p: string) => p.startsWith("/spending/my-claims") },
   { href: "/spending/expenses", label: "Company Expenses", finance: true, match: (p: string) => p.startsWith("/spending/expenses") },
   { href: "/spending/budgets", label: "Budgets", finance: true, match: (p: string) => p.startsWith("/spending/budgets") },
+  // everyone's petty cash and claims, to key in the event's AutoCount no. (Mr. Adlan, Ms. Penny, Ms. Nabilah)
+  { href: "/spending/event-tagging", label: "Petty Cash & Claims → Event P&L", finance: false, eventTagging: true, match: (p: string) => p.startsWith("/spending/event-tagging") },
 ];
 
 /**
  * Company Spending: Company Expenses, Petty Cash (money received, spent and the staff claims, all in one page) and Budgets in one place. A person who only holds a
  * petty cash (no Admin & Finance access) sees just the petty cash tabs.
  */
-export function SpendingSubNav({ hideFinance = false, hidePettyCash = false }: { hideFinance?: boolean; hidePettyCash?: boolean }) {
+export function SpendingSubNav({ hideFinance = false, hidePettyCash = false, showEventTagging = false }: { hideFinance?: boolean; hidePettyCash?: boolean; showEventTagging?: boolean }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const company = searchParams.get("company");
@@ -25,7 +27,7 @@ export function SpendingSubNav({ hideFinance = false, hidePettyCash = false }: {
   return (
     <div className="flex flex-wrap items-end justify-between gap-2 border-b border-border">
       <div className="flex flex-wrap gap-1">
-      {TABS.filter((t) => !(hideFinance && t.finance) && !(hidePettyCash && t.pettyCash) && visible(t.href)).map((tab) => (
+      {TABS.filter((t) => !(hideFinance && t.finance) && !(hidePettyCash && t.pettyCash) && (!("eventTagging" in t) || showEventTagging) && (("eventTagging" in t) || visible(t.href))).map((tab) => (
         <Link
           key={tab.href}
           href={company ? `${tab.href}?company=${company}` : tab.href}
