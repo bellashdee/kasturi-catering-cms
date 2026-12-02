@@ -204,7 +204,7 @@ export default async function LeavePage({
                 {y}
               </Link>
             ))}
-            <span className="ml-auto text-text-muted">Entitlement by the Employment Act 1955 unless HR set the company&apos;s own figure. Taken includes leave keyed in from before the system (open the staff → Leave Balance → Edit balance). AL is earned month by month (each completed month = 1/12 of the year&apos;s AL: ≈0.67, 1 or ≈1.33 day by years of service); available now = earned so far − taken − waiting approval. MC is the whole year (14 / 18 / 22 days); HL (hospitalisation) up to 60 days a year, apart from MC. Replacement Leave is separate.</span>
+            <span className="ml-auto text-text-muted">Entitlement by the Employment Act 1955 unless HR set the company&apos;s own figure. Taken includes leave keyed in from before the system (open the staff → Leave Balance → Edit balance). AL is earned month by month (each completed month = 1/12 of the year&apos;s AL: ≈0.67, 1 or ≈1.33 day by years of service); available now = earned so far − taken − waiting approval. MC is the whole year (14 / 18 / 22 days); HL (hospitalisation) up to 60 days a year in total, including MC used. Replacement Leave is separate.</span>
           </div>
           <div className="overflow-x-auto border-t border-border">
             <table className="w-full min-w-[980px] text-[13px]">

@@ -9,8 +9,8 @@
  * AL builds up month by month (Employment Act 1955): every completed month of service in the year earns 1/12 of the year's AL
  * (under 2 years ≈ 0.67 day a month, 2 to under 5 years 1 day, 5 years and more ≈ 1.33 days). "Earned so far" is what the completed
  * months up to today give; "available now" = earned so far − taken − waiting approval. MC is not built up: the whole year's MC is there.
- * Hospitalisation Leave (HL): up to 60 days a year when admitted to hospital (or certified as needing hospital treatment), kept as its own
- * balance apart from MC.
+ * Hospitalisation Leave (HL): up to 60 days a year in total when admitted to hospital (or certified as needing hospital treatment),
+ * including the MC days used (Employment Act 1955 s.60F): HL left = 60 − HL taken − MC taken.
  * Only Annual Leave and Medical Leave are counted here: Replacement Leave (Claim Hours / cuti gantian) is kept apart and never taken from AL.
  * A person who moved to another company (or works for several) is the same staff member: the service counts from the first start date
  * on any of their records, and the leave of all their records is counted together (see personJoinDate).
@@ -24,7 +24,7 @@ export type LeaveYearBalance = {
   /** balance = the whole year's AL − taken − waiting; earned = AL built up by the completed months so far; available = earned − taken − waiting */
   al: { entitled: number; taken: number; waiting: number; balance: number; earned: number; available: number; monthsDone: number; monthsInYear: number };
   mc: { entitled: number; taken: number; waiting: number; balance: number };
-  /** Hospitalisation Leave: 60 days a year, apart from MC */
+  /** Hospitalisation Leave: 60 days a year in total, including the MC days used */
   hl: { entitled: number; taken: number; waiting: number; balance: number };
 };
 
@@ -111,7 +111,7 @@ export function leaveBalanceForYear(joinDate: string | null, leave: LeaveLike[],
     takenBefore: { al: alBefore, mc: mcBefore },
     al: { entitled: al, taken: alTaken, waiting: alWaiting, balance: r2(al - alTaken - alWaiting), earned, available: r2(earned - alTaken - alWaiting), monthsDone, monthsInYear },
     mc: { entitled: mc, taken: mcTaken, waiting: mcWaiting, balance: mc - mcTaken - mcWaiting },
-    hl: { entitled: HL_DAYS, taken: hlTaken, waiting: hlWaiting, balance: HL_DAYS - hlTaken - hlWaiting },
+    hl: { entitled: HL_DAYS, taken: hlTaken, waiting: hlWaiting, balance: Math.max(0, HL_DAYS - hlTaken - hlWaiting - mcTaken - mcWaiting) },
   };
 }
 

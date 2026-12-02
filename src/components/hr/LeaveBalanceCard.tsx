@@ -62,7 +62,7 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
             {n(current.hl.balance)} <span className="text-[13px] font-semibold text-text-secondary">/ {n(current.hl.entitled)} days left</span>
           </div>
           <div className="mt-1.5 text-[12px] text-text-secondary">
-            Taken {n(current.hl.taken)}{current.hl.waiting ? ` · waiting approval ${n(current.hl.waiting)}` : ""} · when admitted to hospital, apart from MC
+            HL taken {n(current.hl.taken)}{current.hl.waiting ? ` · waiting approval ${n(current.hl.waiting)}` : ""} · MC used {n(current.mc.taken + current.mc.waiting)} · 60 days in total including MC
           </div>
         </div>
       </div>
@@ -126,7 +126,7 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
         </div>
       )}
       <div className={`${years.length > 1 ? "mt-7" : "mt-3"} text-[11.5px] text-text-muted`}>
-        Entitlement by the Employment Act 1955 ({current.serviceYears} completed year{current.serviceYears === 1 ? "" : "s"} of service{joinDate ? `, joined ${joinDate.split("-").reverse().join("/")}` : " — no start date on the staff record"}), unless HR set the company&apos;s own figure. AL is earned month by month: each completed month of service gives 1/12 of the year&apos;s AL (under 2 years ≈ 0.67 day, 2–5 years 1 day, 5 years and more ≈ 1.33 days). MC is the whole year (14, 18 or 22 days by years of service); Hospitalisation Leave is up to 60 days a year, apart from MC. Replacement Leave is separate and never taken from AL.
+        Entitlement by the Employment Act 1955 ({current.serviceYears} completed year{current.serviceYears === 1 ? "" : "s"} of service{joinDate ? `, joined ${joinDate.split("-").reverse().join("/")}` : " — no start date on the staff record"}), unless HR set the company&apos;s own figure. AL is earned month by month: each completed month of service gives 1/12 of the year&apos;s AL (under 2 years ≈ 0.67 day, 2–5 years 1 day, 5 years and more ≈ 1.33 days). MC is the whole year (14, 18 or 22 days by years of service); Hospitalisation Leave is up to 60 days a year in total, including the MC days used. Replacement Leave is separate and never taken from AL.
         {canEdit ? " Use Edit balance to key in leave taken before the system was used." : current.adjusted ? " Includes leave keyed in by HR." : " Leave taken before the system was used is keyed in by HR."}
       </div>
     </SectionCard>
