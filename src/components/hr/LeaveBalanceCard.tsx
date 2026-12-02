@@ -8,7 +8,7 @@ import { untyped } from "@/lib/kitchenPurchase/shared";
 import { todayInMalaysia } from "@/lib/format";
 
 type LeaveLike = { leave_type: string; start_date: string; days: number | string | null; status: string };
-const n = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+const n = (v: number) => (Number.isInteger(v) ? String(v) : String(Number(v.toFixed(2))));
 
 /** Leave balance of one staff member: AL and MC of each year (entitled, taken, waiting approval, balance), and the claim-hours replacement leave. */
 export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, claimHoursHref }: { employeeId: string; joinDate: string | null; leave: LeaveLike[]; supabase: SupabaseClient<Database>; claimHoursHref?: string }) {
@@ -24,17 +24,26 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
   const { data: isAdmin } = emp ? await db.rpc("user_is_company_admin", { target_company_id: emp.company_id }) : { data: false };
   const canEdit = isEditor === true || isAdmin === true;
   const adjustments = (adjRows ?? []) as LeaveAdjustment[];
-  const years = leaveBalanceYears(joinDate, leave, thisYear, adjustments);
+  const years = leaveBalanceYears(joinDate, leave, thisYear, adjustments, todayInMalaysia());
   const ch = (balanceRows as { approved_hours: number; earned_days: number; used_days: number; balance_days: number; hours_to_next_day: number }[] | null)?.[0];
   const current = years[0];
 
   return (
     <SectionCard noPrint title={`Leave Balance ${thisYear}`}>
-      <div className="grid grid-cols-2 gap-3">
-        {[
-          { label: "Annual Leave (AL)", v: current.al },
-          { label: "Medical Leave (MC)", v: current.mc },
-        ].map(({ label, v }) => (
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl bg-surface-alt p-3">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-text-muted">Annual Leave (AL)</div>
+          <div className={`mt-1 text-[24px] font-extrabold leading-none ${current.al.available < 0 ? "text-danger" : "text-text"}`}>
+            {n(current.al.available)} <span className="text-[13px] font-semibold text-text-secondary">days available now</span>
+          </div>
+          <div className="mt-1.5 text-[12px] text-text-secondary">
+            Earned so far {n(current.al.earned)} of {n(current.al.entitled)} ({current.al.monthsDone} of {current.al.monthsInYear} month{current.al.monthsInYear === 1 ? "" : "s"}, ≈{n(current.al.monthsDone ? Math.round((current.al.earned / current.al.monthsDone) * 100) / 100 : 0)} a month) · taken {n(current.al.taken)}
+            {current.al.waiting ? ` · waiting approval ${n(current.al.waiting)}` : ""}
+            {current.takenBefore.al > 0 ? ` (incl. ${n(current.takenBefore.al)} before the system)` : ""}
+          </div>
+          <div className="mt-0.5 text-[11.5px] text-text-muted">By 31 December: {n(current.al.balance)} of {n(current.al.entitled)} left</div>
+        </div>
+        {[{ label: "Medical Leave (MC)", v: current.mc }].map(({ label, v }) => (
           <div key={label} className="rounded-xl bg-surface-alt p-3">
             <div className="text-[11px] font-bold uppercase tracking-wide text-text-muted">{label}</div>
             <div className={`mt-1 text-[24px] font-extrabold leading-none ${v.balance < 0 ? "text-danger" : "text-text"}`}>
@@ -47,6 +56,15 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
             </div>
           </div>
         ))}
+        <div className="rounded-xl bg-surface-alt p-3">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-text-muted">Hospitalisation Leave (HL)</div>
+          <div className={`mt-1 text-[24px] font-extrabold leading-none ${current.hl.balance < 0 ? "text-danger" : "text-text"}`}>
+            {n(current.hl.balance)} <span className="text-[13px] font-semibold text-text-secondary">/ {n(current.hl.entitled)} days left</span>
+          </div>
+          <div className="mt-1.5 text-[12px] text-text-secondary">
+            Taken {n(current.hl.taken)}{current.hl.waiting ? ` · waiting approval ${n(current.hl.waiting)}` : ""} · when admitted to hospital, apart from MC
+          </div>
+        </div>
       </div>
 
       {canEdit && (
@@ -79,12 +97,14 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
             <thead>
               <tr className="text-left text-[11px] font-bold uppercase tracking-wide text-text-muted">
                 <th className="px-5 py-2">Year</th>
-                <th className="px-2 py-2 text-right">AL entitled</th>
+                <th className="px-2 py-2 text-right">AL for year</th>
+                <th className="px-2 py-2 text-right">AL earned</th>
                 <th className="px-2 py-2 text-right">AL taken</th>
-                <th className="px-2 py-2 text-right">AL balance</th>
+                <th className="px-2 py-2 text-right">AL available</th>
                 <th className="px-2 py-2 text-right">MC entitled</th>
                 <th className="px-2 py-2 text-right">MC taken</th>
-                <th className="px-5 py-2 text-right">MC balance</th>
+                <th className="px-2 py-2 text-right">MC balance</th>
+                <th className="px-5 py-2 text-right">HL balance</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -92,11 +112,13 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
                 <tr key={y.year}>
                   <td className="px-5 py-2 font-semibold text-text">{y.year}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{n(y.al.entitled)}</td>
+                  <td className="px-2 py-2 text-right tabular-nums">{n(y.al.earned)}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{n(y.al.taken + y.al.waiting)}</td>
-                  <td className="px-2 py-2 text-right font-bold tabular-nums">{n(y.al.balance)}</td>
+                  <td className="px-2 py-2 text-right font-bold tabular-nums">{n(y.al.available)}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{n(y.mc.entitled)}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{n(y.mc.taken + y.mc.waiting)}</td>
-                  <td className="px-5 py-2 text-right font-bold tabular-nums">{n(y.mc.balance)}</td>
+                  <td className="px-2 py-2 text-right font-bold tabular-nums">{n(y.mc.balance)}</td>
+                  <td className="px-5 py-2 text-right font-bold tabular-nums">{n(y.hl.balance)}</td>
                 </tr>
               ))}
             </tbody>
@@ -104,7 +126,7 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
         </div>
       )}
       <div className={`${years.length > 1 ? "mt-7" : "mt-3"} text-[11.5px] text-text-muted`}>
-        Entitlement by the Employment Act 1955 ({current.serviceYears} completed year{current.serviceYears === 1 ? "" : "s"} of service{joinDate ? `, joined ${joinDate.split("-").reverse().join("/")}` : " — no start date on the staff record"}), unless HR set the company&apos;s own figure. The year you join, AL is in proportion to the completed months of service. Replacement Leave is separate and never taken from AL.
+        Entitlement by the Employment Act 1955 ({current.serviceYears} completed year{current.serviceYears === 1 ? "" : "s"} of service{joinDate ? `, joined ${joinDate.split("-").reverse().join("/")}` : " — no start date on the staff record"}), unless HR set the company&apos;s own figure. AL is earned month by month: each completed month of service gives 1/12 of the year&apos;s AL (under 2 years ≈ 0.67 day, 2–5 years 1 day, 5 years and more ≈ 1.33 days). MC is the whole year (14, 18 or 22 days by years of service); Hospitalisation Leave is up to 60 days a year, apart from MC. Replacement Leave is separate and never taken from AL.
         {canEdit ? " Use Edit balance to key in leave taken before the system was used." : current.adjusted ? " Includes leave keyed in by HR." : " Leave taken before the system was used is keyed in by HR."}
       </div>
     </SectionCard>

@@ -6,6 +6,11 @@
  *   MC: under 2 years 14 days, 2 to under 5 years 18 days, 5 years and more 22 days.
  * Taken = approved leave that starts in that year (plus the days HR keyed in as taken before the system); Waiting = leave still pending approval.
  * HR can also set the company's own entitlement for a year, which then replaces the Employment Act figure.
+ * AL builds up month by month (Employment Act 1955): every completed month of service in the year earns 1/12 of the year's AL
+ * (under 2 years ≈ 0.67 day a month, 2 to under 5 years 1 day, 5 years and more ≈ 1.33 days). "Earned so far" is what the completed
+ * months up to today give; "available now" = earned so far − taken − waiting approval. MC is not built up: the whole year's MC is there.
+ * Hospitalisation Leave (HL): up to 60 days a year when admitted to hospital (or certified as needing hospital treatment), kept as its own
+ * balance apart from MC.
  * Only Annual Leave and Medical Leave are counted here: Replacement Leave (Claim Hours / cuti gantian) is kept apart and never taken from AL.
  * A person who moved to another company (or works for several) is the same staff member: the service counts from the first start date
  * on any of their records, and the leave of all their records is counted together (see personJoinDate).
@@ -16,9 +21,15 @@ export type LeaveYearBalance = {
   /** HR set this year by hand (entitlement and / or days taken before the system) */
   adjusted: boolean;
   takenBefore: { al: number; mc: number };
-  al: { entitled: number; taken: number; waiting: number; balance: number };
+  /** balance = the whole year's AL − taken − waiting; earned = AL built up by the completed months so far; available = earned − taken − waiting */
+  al: { entitled: number; taken: number; waiting: number; balance: number; earned: number; available: number; monthsDone: number; monthsInYear: number };
   mc: { entitled: number; taken: number; waiting: number; balance: number };
+  /** Hospitalisation Leave: 60 days a year, apart from MC */
+  hl: { entitled: number; taken: number; waiting: number; balance: number };
 };
+
+/** Hospitalisation Leave a year (Employment Act 1955). */
+export const HL_DAYS = 60;
 
 type LeaveLike = { leave_type: string; start_date: string; days: number | string | null; status: string };
 
@@ -33,6 +44,23 @@ function completedYears(joinDate: string, asOf: string): number {
   return Math.max(0, years);
 }
 
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The day after an ISO date. */
+function nextDay(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Completed months from `start` up to (not including) `end`: 12 April → 12 May is one month. */
+function completedMonths(start: string, end: string): number {
+  if (end <= start) return 0;
+  const [sy, sm, sd] = start.split("-").map(Number);
+  const [ey, em, ed] = end.split("-").map(Number);
+  return Math.max(0, (ey - sy) * 12 + (em - sm) - (ed < sd ? 1 : 0));
+}
+
 export function alEntitlement(serviceYears: number): number {
   return serviceYears >= 5 ? 16 : serviceYears >= 2 ? 12 : 8;
 }
@@ -40,7 +68,10 @@ export function mcEntitlement(serviceYears: number): number {
   return serviceYears >= 5 ? 22 : serviceYears >= 2 ? 18 : 14;
 }
 
-export function leaveBalanceForYear(joinDate: string | null, leave: LeaveLike[], year: number, adjustments: LeaveAdjustment[] = []): LeaveYearBalance {
+/**
+ * `asOf` (YYYY-MM-DD, usually today in Malaysia) is how far into the year AL has been earned; left out, the whole year counts as earned.
+ */
+export function leaveBalanceForYear(joinDate: string | null, leave: LeaveLike[], year: number, adjustments: LeaveAdjustment[] = [], asOf?: string): LeaveYearBalance {
   const adj = adjustments.find((a) => Number(a.year) === year);
   const service = joinDate ? completedYears(joinDate, `${year}-01-01`) : 0;
   let al = alEntitlement(service);
@@ -61,21 +92,34 @@ export function leaveBalanceForYear(joinDate: string | null, leave: LeaveLike[],
   const alWaiting = sum("annual", ["pending"]);
   const mcTaken = sum("medical", ["approved"]) + mcBefore;
   const mcWaiting = sum("medical", ["pending"]);
+  const hlTaken = sum("hospitalisation", ["approved"]);
+  const hlWaiting = sum("hospitalisation", ["pending"]);
+  // AL earned month by month: the completed months of service in the year so far, out of the months of service the year has
+  const yearStart = `${year}-01-01`;
+  const nextYear = `${year + 1}-01-01`;
+  const start = joinDate && joinDate > yearStart ? joinDate : yearStart;
+  const monthsInYear = completedMonths(start, nextYear);
+  const upTo = asOf ? (nextDay(asOf) < nextYear ? nextDay(asOf) : nextYear) : nextYear;
+  const monthsDone = Math.min(monthsInYear, completedMonths(start, upTo));
+  // the Act's rate a month (8, 12 or 16 days ÷ 12); a figure HR set for the year is spread over the months of service in it
+  const perMonth = adj && adj.al_entitled !== null && adj.al_entitled !== "" ? (monthsInYear > 0 ? al / monthsInYear : 0) : alEntitlement(service) / 12;
+  const earned = Math.min(al, r2(perMonth * monthsDone));
   return {
     year,
     serviceYears: service,
     adjusted: !!adj,
     takenBefore: { al: alBefore, mc: mcBefore },
-    al: { entitled: al, taken: alTaken, waiting: alWaiting, balance: al - alTaken - alWaiting },
+    al: { entitled: al, taken: alTaken, waiting: alWaiting, balance: r2(al - alTaken - alWaiting), earned, available: r2(earned - alTaken - alWaiting), monthsDone, monthsInYear },
     mc: { entitled: mc, taken: mcTaken, waiting: mcWaiting, balance: mc - mcTaken - mcWaiting },
+    hl: { entitled: HL_DAYS, taken: hlTaken, waiting: hlWaiting, balance: HL_DAYS - hlTaken - hlWaiting },
   };
 }
 
 /** This year and up to two years before (not before the year the staff joined), newest first. */
-export function leaveBalanceYears(joinDate: string | null, leave: LeaveLike[], thisYear: number, adjustments: LeaveAdjustment[] = []): LeaveYearBalance[] {
+export function leaveBalanceYears(joinDate: string | null, leave: LeaveLike[], thisYear: number, adjustments: LeaveAdjustment[] = [], asOf?: string): LeaveYearBalance[] {
   const first = Math.max(thisYear - 2, joinDate ? Number(joinDate.slice(0, 4)) : thisYear);
   const out: LeaveYearBalance[] = [];
-  for (let y = thisYear; y >= first; y--) out.push(leaveBalanceForYear(joinDate, leave, y, adjustments));
+  for (let y = thisYear; y >= first; y--) out.push(leaveBalanceForYear(joinDate, leave, y, adjustments, asOf));
   return out;
 }
 

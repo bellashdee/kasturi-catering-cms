@@ -152,7 +152,7 @@ export default async function LeavePage({
       e,
       joinDate,
       companies: Array.from(new Set(records.map((r) => r.companies?.name).filter(Boolean))).join(" · "),
-      b: leaveBalanceForYear(joinDate, visible.filter((r) => ids.has(r.employee_id)), balanceYear, records.flatMap((r) => adjOf(r.id))),
+      b: leaveBalanceForYear(joinDate, visible.filter((r) => ids.has(r.employee_id)), balanceYear, records.flatMap((r) => adjOf(r.id)), todayInMalaysia()),
     };
   });
   const q = sp.q?.trim().toLowerCase() ?? "";
@@ -204,20 +204,22 @@ export default async function LeavePage({
                 {y}
               </Link>
             ))}
-            <span className="ml-auto text-text-muted">Entitlement by the Employment Act 1955 unless HR set the company&apos;s own figure. Taken includes leave keyed in from before the system (open the staff → Leave Balance → Edit balance). Balance = entitled − taken − waiting approval. Replacement Leave is separate.</span>
+            <span className="ml-auto text-text-muted">Entitlement by the Employment Act 1955 unless HR set the company&apos;s own figure. Taken includes leave keyed in from before the system (open the staff → Leave Balance → Edit balance). AL is earned month by month (each completed month = 1/12 of the year&apos;s AL: ≈0.67, 1 or ≈1.33 day by years of service); available now = earned so far − taken − waiting approval. MC is the whole year (14 / 18 / 22 days); HL (hospitalisation) up to 60 days a year, apart from MC. Replacement Leave is separate.</span>
           </div>
           <div className="overflow-x-auto border-t border-border">
-            <table className="w-full min-w-[820px] text-[13px]">
+            <table className="w-full min-w-[980px] text-[13px]">
               <thead>
                 <tr className="bg-surface-alt text-left text-[11.5px] font-bold uppercase tracking-wide text-text-secondary">
                   <th className="px-5 py-2">Staff</th>
                   <th className="px-2 py-2 text-right">Service</th>
-                  <th className="px-2 py-2 text-right">AL entitled</th>
+                  <th className="px-2 py-2 text-right">AL for year</th>
+                  <th className="px-2 py-2 text-right">AL earned so far</th>
                   <th className="px-2 py-2 text-right">AL taken</th>
-                  <th className="px-2 py-2 text-right">AL balance</th>
+                  <th className="px-2 py-2 text-right">AL available now</th>
                   <th className="px-2 py-2 text-right">MC entitled</th>
                   <th className="px-2 py-2 text-right">MC taken</th>
-                  <th className="px-5 py-2 text-right">MC balance</th>
+                  <th className="px-2 py-2 text-right">MC balance</th>
+                  <th className="px-5 py-2 text-right">HL balance</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -229,11 +231,13 @@ export default async function LeavePage({
                     </td>
                     <td className="px-2 py-2 text-right text-text-secondary">{b.serviceYears} yr</td>
                     <td className="px-2 py-2 text-right tabular-nums">{b.al.entitled}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{b.al.earned}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{b.al.taken + b.al.waiting}{b.adjusted ? "*" : ""}</td>
-                    <td className={`px-2 py-2 text-right font-bold tabular-nums ${b.al.balance < 0 ? "text-danger" : "text-text"}`}>{b.al.balance}</td>
+                    <td className={`px-2 py-2 text-right font-bold tabular-nums ${b.al.available < 0 ? "text-danger" : "text-text"}`}>{b.al.available}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{b.mc.entitled}</td>
                     <td className="px-2 py-2 text-right tabular-nums">{b.mc.taken + b.mc.waiting}</td>
-                    <td className={`px-5 py-2 text-right font-bold tabular-nums ${b.mc.balance < 0 ? "text-danger" : "text-text"}`}>{b.mc.balance}</td>
+                    <td className={`px-2 py-2 text-right font-bold tabular-nums ${b.mc.balance < 0 ? "text-danger" : "text-text"}`}>{b.mc.balance}</td>
+                    <td className={`px-5 py-2 text-right font-bold tabular-nums ${b.hl.balance < 0 ? "text-danger" : "text-text"}`}>{b.hl.balance}</td>
                   </tr>
                 ))}
               </tbody>
