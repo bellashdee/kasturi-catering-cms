@@ -30,6 +30,9 @@ export type SupplierInput = {
   phone?: string;
   paymentTerms?: string;
   status?: string;
+  /** The supplier's PIC who arranges our item needs: payment receipts are sent to this WhatsApp number. */
+  picName?: string;
+  picWhatsapp?: string;
 };
 
 export async function createSupplier(input: SupplierInput) {
@@ -44,6 +47,8 @@ export async function createSupplier(input: SupplierInput) {
       phone: input.phone || null,
       payment_terms: input.paymentTerms || null,
       status: input.status || "active",
+      pic_name: input.picName?.trim() || null,
+      pic_whatsapp: input.picWhatsapp?.trim() || null,
     })
     .select("id")
     .single();
@@ -63,6 +68,8 @@ export async function updateSupplier(supplierId: string, input: Partial<Supplier
       phone: input.phone || null,
       payment_terms: input.paymentTerms || null,
       status: input.status || "active",
+      pic_name: input.picName?.trim() || null,
+      pic_whatsapp: input.picWhatsapp?.trim() || null,
     })
     .eq("id", supplierId);
   if (error) throw error;

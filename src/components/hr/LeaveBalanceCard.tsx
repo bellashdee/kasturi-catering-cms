@@ -104,7 +104,7 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
         </div>
       )}
       <div className={`${years.length > 1 ? "mt-7" : "mt-3"} text-[11.5px] text-text-muted`}>
-        Entitlement by the Employment Act 1955 ({current.serviceYears} completed year{current.serviceYears === 1 ? "" : "s"} of service{joinDate ? `, joined ${joinDate.split("-").reverse().join("/")}` : " — no start date on the staff record"}), unless HR set the company&apos;s own figure. The year you join, AL is in proportion to the months worked.
+        Entitlement by the Employment Act 1955 ({current.serviceYears} completed year{current.serviceYears === 1 ? "" : "s"} of service{joinDate ? `, joined ${joinDate.split("-").reverse().join("/")}` : " — no start date on the staff record"}), unless HR set the company&apos;s own figure. The year you join, AL is in proportion to the completed months of service. Replacement Leave is separate and never taken from AL.
         {canEdit ? " Use Edit balance to key in leave taken before the system was used." : current.adjusted ? " Includes leave keyed in by HR." : " Leave taken before the system was used is keyed in by HR."}
       </div>
     </SectionCard>

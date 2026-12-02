@@ -39,6 +39,8 @@ export default async function EditSupplierPage({
             phone: supplier.phone ?? undefined,
             paymentTerms: supplier.payment_terms ?? undefined,
             status: supplier.status,
+            picName: supplier.pic_name ?? undefined,
+            picWhatsapp: supplier.pic_whatsapp ?? undefined,
           }}
         />
       </div>

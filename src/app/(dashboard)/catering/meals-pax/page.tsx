@@ -49,13 +49,13 @@ export default async function MealsPaxPage({ searchParams }: { searchParams: Pro
   const month = requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : todayInMalaysia().slice(0, 7);
   const { data } = await untyped(supabase)
     .from("site_meal_pax")
-    .select("site, pax_date, breakfast_pax, lunch_pax, dinner_pax, hitea_pax, remarks")
+    .select("site, pax_date, breakfast_pax, lunch_pax, dinner_pax, hitea_pax, supper_pax, remarks")
     .eq("company_id", company.id)
     .gte("pax_date", `${month}-01`)
     .lt("pax_date", `${shiftMonth(month, 1)}-01`)
     .limit(5000);
-  type Db = { site: string; pax_date: string; breakfast_pax: number | null; lunch_pax: number | null; dinner_pax: number | null; hitea_pax: number | null; remarks: string | null };
-  const rows: PaxRow[] = ((data ?? []) as Db[]).map((r) => ({ site: r.site, date: r.pax_date, breakfast: r.breakfast_pax, lunch: r.lunch_pax, dinner: r.dinner_pax, hitea: r.hitea_pax, remarks: r.remarks }));
+  type Db = { site: string; pax_date: string; breakfast_pax: number | null; lunch_pax: number | null; dinner_pax: number | null; hitea_pax: number | null; supper_pax: number | null; remarks: string | null };
+  const rows: PaxRow[] = ((data ?? []) as Db[]).map((r) => ({ site: r.site, date: r.pax_date, breakfast: r.breakfast_pax, lunch: r.lunch_pax, dinner: r.dinner_pax, hitea: r.hitea_pax, supper: r.supper_pax, remarks: r.remarks }));
   const sites = [...DEFAULT_SITES, ...Array.from(new Set(rows.map((r) => r.site))).filter((s) => !DEFAULT_SITES.includes(s))];
   const monthLabel = new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
   const companyParam = requestedId ? `&company=${requestedId}` : "";
@@ -67,7 +67,7 @@ export default async function MealsPaxPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-center gap-3">
         <div>
           <div className="text-[18px] font-extrabold text-text">Meals &amp; Pax</div>
-          <div className="text-[13px] text-text-secondary">{company.name} · daily breakfast, lunch, dinner and hi-tea pax by site</div>
+          <div className="text-[13px] text-text-secondary">{company.name} · daily breakfast, lunch, dinner, hi-tea and supper (UTM) pax by site</div>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <Link href={href(shiftMonth(month, -1))} className="rounded-lg border border-border-strong bg-surface px-3 py-2 text-[13.5px] font-semibold text-text" aria-label="Previous month">‹</Link>

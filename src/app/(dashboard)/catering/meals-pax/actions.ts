@@ -14,6 +14,8 @@ export type MealsPaxDay = {
   lunch: number | null;
   dinner: number | null;
   hitea: number | null;
+  /** Supper (UTM only). */
+  supper?: number | null;
   remarks: string | null;
 };
 
@@ -46,6 +48,7 @@ export async function saveMealsPaxDay(input: MealsPaxDay): Promise<ActionResult>
           lunch_pax: cleanPax(input.lunch, "Lunch"),
           dinner_pax: cleanPax(input.dinner, "Dinner"),
           hitea_pax: cleanPax(input.hitea, "Hi-tea"),
+          supper_pax: cleanPax(input.supper ?? null, "Supper"),
           remarks: remarks ? remarks.slice(0, 300) : null,
         },
         { onConflict: "company_id,site,pax_date" },

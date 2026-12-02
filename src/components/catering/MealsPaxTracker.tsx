@@ -4,17 +4,23 @@ import { useMemo, useState, useTransition } from "react";
 import * as XLSX from "xlsx";
 import { deleteMealsPaxDay, saveMealsPaxDay } from "@/app/(dashboard)/catering/meals-pax/actions";
 
-export type PaxRow = { site: string; date: string; breakfast: number | null; lunch: number | null; dinner: number | null; hitea: number | null; remarks: string | null };
+export type PaxRow = { site: string; date: string; breakfast: number | null; lunch: number | null; dinner: number | null; hitea: number | null; supper?: number | null; remarks: string | null };
 
-type Cell = { breakfast: string; lunch: string; dinner: string; hitea: string; remarks: string };
+type Cell = { breakfast: string; lunch: string; dinner: string; hitea: string; supper: string; remarks: string };
 type Status = "saving" | "saved" | string; // any other string is an error message
 
 const MEALS = [
   { key: "breakfast", label: "Breakfast Pax" },
   { key: "lunch", label: "Lunch Pax" },
   { key: "dinner", label: "Dinner Pax" },
+  { key: "supper", label: "Supper Pax" },
   { key: "hitea", label: "Hi-tea Pax" },
 ] as const;
+
+/** Supper is served at UTM (JDT Academy) only; the other sites do not show it. */
+const SUPPER_SITES = ["UTM"];
+const hasSupper = (site: string) => SUPPER_SITES.some((s) => s.toUpperCase().replace(/\s+/g, " ").trim() === site.toUpperCase().replace(/\s+/g, " ").trim());
+const mealsOf = (site: string) => MEALS.filter((m) => m.key !== "supper" || hasSupper(site));
 
 /**
  * The price per pax of each site (Signature Solution): JDT 3, JDT 4 and UTM are charged per meal (breakfast RM10, lunch RM15, dinner RM15);
@@ -52,7 +58,7 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
   const days = useMemo(() => daysOfMonth(month), [month]);
   const [cells, setCells] = useState<Record<string, Cell>>(() => {
     const m: Record<string, Cell> = {};
-    for (const r of initialRows) m[`${r.site}|${r.date}`] = { breakfast: r.breakfast?.toString() ?? "", lunch: r.lunch?.toString() ?? "", dinner: r.dinner?.toString() ?? "", hitea: r.hitea?.toString() ?? "", remarks: r.remarks ?? "" };
+    for (const r of initialRows) m[`${r.site}|${r.date}`] = { breakfast: r.breakfast?.toString() ?? "", lunch: r.lunch?.toString() ?? "", dinner: r.dinner?.toString() ?? "", hitea: r.hitea?.toString() ?? "", supper: r.supper?.toString() ?? "", remarks: r.remarks ?? "" };
     return m;
   });
   const [saved, setSaved] = useState<Record<string, Cell>>(cells);
@@ -62,7 +68,7 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
-  const empty: Cell = { breakfast: "", lunch: "", dinner: "", hitea: "", remarks: "" };
+  const empty: Cell = { breakfast: "", lunch: "", dinner: "", hitea: "", supper: "", remarks: "" };
   const cellOf = (site: string, date: string) => cells[`${site}|${date}`] ?? empty;
 
   const setField = (site: string, date: string, field: keyof Cell, value: string) => {
@@ -89,7 +95,7 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
     const now = cells[key] ?? empty;
     setStatus((s) => ({ ...s, [key]: "saving" }));
     startTransition(async () => {
-      const res = await saveMealsPaxDay({ companyId, site, date, breakfast: num(now.breakfast), lunch: num(now.lunch), dinner: num(now.dinner), hitea: num(now.hitea), remarks: now.remarks.trim() || null });
+      const res = await saveMealsPaxDay({ companyId, site, date, breakfast: num(now.breakfast), lunch: num(now.lunch), dinner: num(now.dinner), hitea: num(now.hitea), supper: hasSupper(site) ? num(now.supper) : null, remarks: now.remarks.trim() || null });
       if (res.ok) {
         setSaved((s) => ({ ...s, [key]: now }));
         setStatus((s) => ({ ...s, [key]: "saved" }));
@@ -118,20 +124,21 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
   };
 
   const totalsOf = (site: string) => {
-    const t = { breakfast: 0, lunch: 0, dinner: 0, hitea: 0 };
+    const t = { breakfast: 0, lunch: 0, dinner: 0, hitea: 0, supper: 0 };
     for (const d of days) {
       const c = cellOf(site, d);
       t.breakfast += num(c.breakfast) ?? 0;
       t.lunch += num(c.lunch) ?? 0;
       t.dinner += num(c.dinner) ?? 0;
       t.hitea += num(c.hitea) ?? 0;
+      t.supper += num(c.supper) ?? 0;
     }
     const p = pricesOf(site);
     const amount = p ? t.breakfast * p.breakfast + t.lunch * p.lunch + t.dinner * p.dinner : 0;
-    return { ...t, total: t.breakfast + t.lunch + t.dinner + t.hitea, amount };
+    return { ...t, total: t.breakfast + t.lunch + t.dinner + t.hitea + t.supper, amount };
   };
   const siteTotals = sites.map((s) => ({ site: s, ...totalsOf(s) }));
-  const grand = siteTotals.reduce((g, r) => ({ breakfast: g.breakfast + r.breakfast, lunch: g.lunch + r.lunch, dinner: g.dinner + r.dinner, hitea: g.hitea + r.hitea, total: g.total + r.total, amount: g.amount + r.amount }), { breakfast: 0, lunch: 0, dinner: 0, hitea: 0, total: 0, amount: 0 });
+  const grand = siteTotals.reduce((g, r) => ({ breakfast: g.breakfast + r.breakfast, lunch: g.lunch + r.lunch, dinner: g.dinner + r.dinner, hitea: g.hitea + r.hitea, supper: g.supper + r.supper, total: g.total + r.total, amount: g.amount + r.amount }), { breakfast: 0, lunch: 0, dinner: 0, hitea: 0, supper: 0, total: 0, amount: 0 });
 
   const download = () => {
     const wb = XLSX.utils.book_new();
@@ -139,25 +146,26 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
       ["MONTHLY MEALS & PAX SUMMARY"],
       [`${monthLabel} | ${companyName} | Monthly meal attendance by location`],
       [],
-      ["Location", "Price per pax", "Breakfast Pax", "Lunch Pax", "Dinner Pax", "Hi-tea Pax", "Total Pax", "Amount (RM)"],
-      ...siteTotals.map((r): (string | number)[] => [r.site, priceNote(pricesOf(r.site)), r.breakfast, r.lunch, r.dinner, r.hitea, r.total, Math.round(r.amount * 100) / 100]),
-      ["GRAND TOTAL", "", grand.breakfast, grand.lunch, grand.dinner, grand.hitea, grand.total, Math.round(grand.amount * 100) / 100],
+      ["Location", "Price per pax", "Breakfast Pax", "Lunch Pax", "Dinner Pax", "Supper Pax", "Hi-tea Pax", "Total Pax", "Amount (RM)"],
+      ...siteTotals.map((r): (string | number)[] => [r.site, priceNote(pricesOf(r.site)), r.breakfast, r.lunch, r.dinner, r.supper, r.hitea, r.total, Math.round(r.amount * 100) / 100]),
+      ["GRAND TOTAL", "", grand.breakfast, grand.lunch, grand.dinner, grand.supper, grand.hitea, grand.total, Math.round(grand.amount * 100) / 100],
       [],
-      ["Hi-tea has no price and is not charged."],
+      ["Hi-tea and supper have no price yet and are not charged. Supper is served at UTM only."],
     ];
     const s0 = XLSX.utils.aoa_to_sheet(summary);
-    s0["!cols"] = [{ wch: 18 }, { wch: 26 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }];
+    s0["!cols"] = [{ wch: 18 }, { wch: 26 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }];
     XLSX.utils.book_append_sheet(wb, s0, "Monthly Summary");
     for (const site of sites) {
-      const rows: (string | number)[][] = [[`${site} | MONTHLY MEALS & PAX RECORD`], [monthLabel], [], ["Date", "Day", "Breakfast Pax", "Lunch Pax", "Dinner Pax", "Hi-tea Pax", "Remarks"]];
+      const sm = mealsOf(site);
+      const rows: (string | number)[][] = [[`${site} | MONTHLY MEALS & PAX RECORD`], [monthLabel], [], ["Date", "Day", ...sm.map((m) => m.label), "Remarks"]];
       for (const d of days) {
         const c = cellOf(site, d);
-        rows.push([shortDate(d), weekday(d), num(c.breakfast) ?? "", num(c.lunch) ?? "", num(c.dinner) ?? "", num(c.hitea) ?? "", c.remarks]);
+        rows.push([shortDate(d), weekday(d), ...sm.map((m) => num(c[m.key]) ?? ""), c.remarks]);
       }
       const t = totalsOf(site);
-      rows.push(["MONTHLY TOTAL", "", t.breakfast, t.lunch, t.dinner, t.hitea, ""]);
+      rows.push(["MONTHLY TOTAL", "", ...sm.map((m) => t[m.key]), ""]);
       const ws = XLSX.utils.aoa_to_sheet(rows);
-      ws["!cols"] = [{ wch: 14 }, { wch: 12 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 28 }];
+      ws["!cols"] = [{ wch: 14 }, { wch: 12 }, ...sm.map(() => ({ wch: 13 })), { wch: 28 }];
       XLSX.utils.book_append_sheet(wb, ws, site.slice(0, 31));
     }
     XLSX.writeFile(wb, `${monthLabel.replace(" ", "_")}_Meals_Pax_Tracker.xlsx`);
@@ -203,6 +211,7 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
                   <td className="py-2 pr-3 text-right">{fmt(r.breakfast)}</td>
                   <td className="py-2 pr-3 text-right">{fmt(r.lunch)}</td>
                   <td className="py-2 pr-3 text-right">{fmt(r.dinner)}</td>
+                  <td className="py-2 pr-3 text-right">{hasSupper(r.site) ? fmt(r.supper) : "—"}</td>
                   <td className="py-2 pr-3 text-right">{fmt(r.hitea)}</td>
                   <td className="py-2 pr-3 text-right font-semibold text-text">{fmt(r.total)}</td>
                   <td className="whitespace-nowrap py-2 text-right font-semibold text-text">{rm(r.amount)}</td>
@@ -213,13 +222,14 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
                 <td className="py-2 pr-3 text-right">{fmt(grand.breakfast)}</td>
                 <td className="py-2 pr-3 text-right">{fmt(grand.lunch)}</td>
                 <td className="py-2 pr-3 text-right">{fmt(grand.dinner)}</td>
+                <td className="py-2 pr-3 text-right">{fmt(grand.supper)}</td>
                 <td className="py-2 pr-3 text-right">{fmt(grand.hitea)}</td>
                 <td className="py-2 pr-3 text-right">{fmt(grand.total)}</td>
                 <td className="whitespace-nowrap py-2 text-right">{rm(grand.amount)}</td>
               </tr>
             </tbody>
           </table>
-          <div className="mt-3 text-[12.5px] text-text-muted">Enter the pax in each location&apos;s tab. Leave Hi-tea blank on days when it is not required. Amount = pax × price per pax (JDT 3, JDT 4, UTM: breakfast RM10, lunch RM15, dinner RM15; JDT 2: RM25 per meal). Hi-tea is not charged.</div>
+          <div className="mt-3 text-[12.5px] text-text-muted">Enter the pax in each location&apos;s tab. Leave Hi-tea blank on days when it is not required. Amount = pax × price per pax (JDT 3, JDT 4, UTM: breakfast RM10, lunch RM15, dinner RM15; JDT 2: RM25 per meal). Hi-tea and supper (UTM only) are not charged until a price is set.</div>
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border bg-surface p-4 shadow-sm">
@@ -229,7 +239,7 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
               <tr className="text-[11px] font-bold uppercase tracking-wide text-text-muted">
                 <th className="py-2 pr-3">Date</th>
                 <th className="py-2 pr-3">Day</th>
-                {MEALS.map((m) => (
+                {mealsOf(tab).map((m) => (
                   <th key={m.key} className="py-2 pr-3">{m.label}</th>
                 ))}
                 <th className="py-2 pr-3">Remarks</th>
@@ -243,12 +253,12 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
                 const st = status[key];
                 const weekend = ["Saturday", "Sunday"].includes(weekday(d));
                 const isEditing = editing === key;
-                const hasData = !!(c.breakfast || c.lunch || c.dinner || c.hitea || c.remarks);
+                const hasData = !!(c.breakfast || c.lunch || c.dinner || c.hitea || c.supper || c.remarks);
                 return (
                   <tr key={d} className={`border-t border-border ${weekend ? "bg-surface-alt" : ""}`}>
                     <td className="whitespace-nowrap py-1.5 pr-3 font-semibold text-text">{shortDate(d)}</td>
                     <td className="py-1.5 pr-3 text-text-secondary">{weekday(d)}</td>
-                    {MEALS.map((m) => (
+                    {mealsOf(tab).map((m) => (
                       <td key={m.key} className="py-1.5 pr-3">
                         {isEditing ? (
                           <input inputMode="numeric" aria-label={`${m.label} ${shortDate(d)}`} className={inputCls} value={c[m.key]} onChange={(e) => setField(tab, d, m.key, e.target.value)} />
@@ -300,6 +310,7 @@ export function MealsPaxTracker({ companyId, companyName, month, monthLabel, sit
                     <td className="py-2 pr-3 pl-2">{fmt(t.breakfast)}</td>
                     <td className="py-2 pr-3 pl-2">{fmt(t.lunch)}</td>
                     <td className="py-2 pr-3 pl-2">{fmt(t.dinner)}</td>
+                    {hasSupper(tab) && <td className="py-2 pr-3 pl-2">{fmt(t.supper)}</td>}
                     <td className="py-2 pr-3 pl-2">{fmt(t.hitea)}</td>
                     <td colSpan={2} />
                   </tr>

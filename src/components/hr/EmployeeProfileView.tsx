@@ -38,6 +38,7 @@ import { getProbationsForPerson } from "@/lib/hr/probationQueries";
 import { todayInMalaysia } from "@/lib/format";
 import { PrintButton } from "@/components/reports/PrintButton";
 import { LeaveBalanceCard } from "@/components/hr/LeaveBalanceCard";
+import { personJoinDate } from "@/lib/hr/leaveBalance";
 
 const emptyField = (v: React.ReactNode) => v === null || v === undefined || v === "" || (typeof v === "string" && v.startsWith("Restricted"));
 
@@ -131,6 +132,9 @@ export async function EmployeeProfileView({
   ]);
   const companyOf = (companyId: string) => probationCompanies?.find((c) => c.id === companyId);
   const staffFiles: StaffFileRow[] = (fileRows ?? []).map((f) => ({ id: f.id, kind: f.kind, title: f.title, issued_date: f.issued_date, original_filename: f.original_filename, company: f.companies?.name ?? "" }));
+
+  // the AL / MC balance belongs to the person: the leave of every company record of the same person counts together
+  const { data: personLeave } = recordIds.length > 1 ? await supabase.from("leave_requests").select("*").in("employee_id", recordIds) : { data: null };
 
   const restricted = "Restricted (Admin only)";
   const priv = <T,>(v: T): T | string => (hidePersonal ? "Private" : v);
@@ -367,7 +371,7 @@ export async function EmployeeProfileView({
           </div>
         </SectionCard>
 
-        <LeaveBalanceCard employeeId={id} joinDate={employee.join_date} leave={leave} supabase={supabase} claimHoursHref={backHref ? "/hr/claim-hours" : "/profile/claim-hours"} />
+        <LeaveBalanceCard employeeId={id} joinDate={personJoinDate(records.map((r) => r.join_date))} leave={personLeave ?? leave} supabase={supabase} claimHoursHref={backHref ? "/hr/claim-hours" : "/profile/claim-hours"} />
 
         {!hideLeaveAndOt && (
           <>

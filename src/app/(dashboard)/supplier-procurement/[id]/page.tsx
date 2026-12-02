@@ -64,6 +64,14 @@ export default async function SupplierDetailPage({
         </div>
       </div>
 
+      <div className="rounded-xl border border-border bg-surface p-4 shadow-sm">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-text-muted">PIC (receives the payment receipts on WhatsApp)</div>
+        <div className="mt-1 text-lg font-extrabold text-text">
+          {supplier.pic_name || "—"}
+          <span className="ml-3 text-[15px] font-semibold text-text-secondary">{supplier.pic_whatsapp || "No WhatsApp number yet"}</span>
+        </div>
+      </div>
+
       <div className="grid grid-cols-3 gap-4">
         <div className="rounded-xl border border-border bg-surface p-4 shadow-sm">
           <div className="text-[11px] font-bold uppercase tracking-wide text-text-muted">Contact Person</div>

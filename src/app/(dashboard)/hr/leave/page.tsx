@@ -10,7 +10,7 @@ import Link from "next/link";
 import { MonthFilter } from "@/components/MonthFilter";
 import { filterByMonth, monthLabelOf } from "@/lib/monthFilter";
 import { todayInMalaysia } from "@/lib/format";
-import { leaveBalanceForYear, type LeaveAdjustment } from "@/lib/hr/leaveBalance";
+import { leaveBalanceForYear, personJoinDate, personKey, type LeaveAdjustment } from "@/lib/hr/leaveBalance";
 import { untyped } from "@/lib/kitchenPurchase/shared";
 import { LEAVE_STATUS_LABEL, LEAVE_TYPE_LABEL } from "@/lib/hr/constants";
 import { Select } from "@/components/ui/Select";
@@ -139,7 +139,22 @@ export default async function LeavePage({
     ? await untyped(supabase).from("leave_balance_adjustments").select("employee_id, year, al_entitled, al_taken_before, mc_entitled, mc_taken_before").eq("year", balanceYear).in("employee_id", staffForBalance.map((e) => e.id))
     : { data: [] };
   const adjOf = (id: string) => ((adjRows ?? []) as (LeaveAdjustment & { employee_id: string })[]).filter((a) => a.employee_id === id);
-  const balances = staffForBalance.map((e) => ({ e, b: leaveBalanceForYear(e.join_date, visible.filter((r) => r.employee_id === e.id), balanceYear, adjOf(e.id)) }));
+  // one line for each person: a staff member who moved company (or works for several) has a record in each company, but the leave
+  // and the service are theirs, so the records are counted together and the service starts from the first start date
+  const people = new Map<string, typeof staffForBalance>();
+  for (const e of staffForBalance) people.set(personKey(e.full_name), [...(people.get(personKey(e.full_name)) ?? []), e]);
+  const balances = Array.from(people.values()).map((records) => {
+    const ids = new Set(records.map((r) => r.id));
+    const joinDate = personJoinDate(records.map((r) => r.join_date));
+    // the newest record (the company the person works for now) is the one opened
+    const e = [...records].sort((a, b) => (b.join_date ?? "").localeCompare(a.join_date ?? ""))[0];
+    return {
+      e,
+      joinDate,
+      companies: Array.from(new Set(records.map((r) => r.companies?.name).filter(Boolean))).join(" · "),
+      b: leaveBalanceForYear(joinDate, visible.filter((r) => ids.has(r.employee_id)), balanceYear, records.flatMap((r) => adjOf(r.id))),
+    };
+  });
   const q = sp.q?.trim().toLowerCase() ?? "";
   const { sort, dir } = readSort(sp, SORTS, "submitted", "desc");
   const requests = sortBy(
@@ -189,7 +204,7 @@ export default async function LeavePage({
                 {y}
               </Link>
             ))}
-            <span className="ml-auto text-text-muted">Entitlement by the Employment Act 1955 unless HR set the company's own figure. Taken includes leave keyed in from before the system (open the staff → Leave Balance → Edit balance). Balance = entitled − taken − waiting approval.</span>
+            <span className="ml-auto text-text-muted">Entitlement by the Employment Act 1955 unless HR set the company&apos;s own figure. Taken includes leave keyed in from before the system (open the staff → Leave Balance → Edit balance). Balance = entitled − taken − waiting approval. Replacement Leave is separate.</span>
           </div>
           <div className="overflow-x-auto border-t border-border">
             <table className="w-full min-w-[820px] text-[13px]">
@@ -206,11 +221,11 @@ export default async function LeavePage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {balances.map(({ e, b }) => (
+                {balances.map(({ e, b, joinDate, companies }) => (
                   <tr key={e.id}>
                     <td className="px-5 py-2">
                       <Link href={`/hr/${e.id}`} className="font-semibold text-text hover:underline">{e.full_name}</Link>
-                      <div className="text-[11.5px] text-text-muted">{e.companies?.name}{e.join_date ? "" : " · no start date"}</div>
+                      <div className="text-[11.5px] text-text-muted">{companies}{joinDate ? ` · started ${joinDate}` : " · no start date"}</div>
                     </td>
                     <td className="px-2 py-2 text-right text-text-secondary">{b.serviceYears} yr</td>
                     <td className="px-2 py-2 text-right tabular-nums">{b.al.entitled}</td>

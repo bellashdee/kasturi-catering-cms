@@ -87,7 +87,7 @@ export default async function PayrollCentrePage({ searchParams }: { searchParams
             ← Previous
           </Link>
           <form action="/payroll-centre" className="flex items-center gap-2">
-            <input type="month" name="month" defaultValue={month} className="h-9 rounded-lg border border-border-strong bg-surface px-2 text-[13px]" />
+            <input key={month} type="month" name="month" defaultValue={month} className="h-9 rounded-lg border border-border-strong bg-surface px-2 text-[13px]" />
             {requestedId && <input type="hidden" name="company" value={requestedId} />}
             <button className="h-9 rounded-lg bg-primary px-3 text-[13px] font-semibold text-white">Go</button>
           </form>

@@ -33,6 +33,8 @@ export function SupplierForm({
     phone: initial?.phone ?? "",
     paymentTerms: initial?.paymentTerms ?? "",
     status: initial?.status ?? "active",
+    picName: initial?.picName ?? "",
+    picWhatsapp: initial?.picWhatsapp ?? "",
   });
 
   async function handleSubmit(e: React.FormEvent) {
@@ -91,6 +93,21 @@ export function SupplierForm({
         <div>
           <label className={labelClass}>Phone</label>
           <input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} className={inputClass} />
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-border bg-surface-alt p-3">
+        <div className="text-[12.5px] font-bold text-text">PIC (yang uruskan pesanan barang kita)</div>
+        <div className="text-[11.5px] text-text-muted">Resit bayaran dihantar ke nombor WhatsApp ini.</div>
+        <div className="mt-2 grid grid-cols-2 gap-4">
+          <div>
+            <label className={labelClass}>Nama PIC</label>
+            <input value={form.picName} onChange={(e) => setForm((f) => ({ ...f, picName: e.target.value }))} className={inputClass} />
+          </div>
+          <div>
+            <label className={labelClass}>No. WhatsApp PIC</label>
+            <input value={form.picWhatsapp} onChange={(e) => setForm((f) => ({ ...f, picWhatsapp: e.target.value }))} className={inputClass} placeholder="e.g. 012-345 6789" inputMode="tel" />
+          </div>
         </div>
       </div>
 

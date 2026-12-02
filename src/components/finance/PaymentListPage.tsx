@@ -21,7 +21,7 @@ import {
   type UtilityType,
 } from "@/lib/finance/payments";
 import { MONTH_LABEL } from "@/lib/finance/constants";
-import { formatMalaysiaDate } from "@/lib/format";
+import { addDaysToDateIso, formatMalaysiaDate } from "@/lib/format";
 import { malaysiaMonthNow, todayInMalaysia } from "@/lib/driverAttendance/date";
 import { buildReportRows } from "@/lib/reports/buildRows";
 import { EmptyRow, SectionCard } from "@/components/dashboard/SectionCard";
@@ -30,6 +30,8 @@ import { ReportTable } from "@/components/reports/ReportTable";
 import { FinanceAdminSubNav } from "@/components/finance/FinanceAdminSubNav";
 import { PaymentSummaryCards } from "@/components/finance/PaymentSummaryCards";
 import { PaymentRowActions, PaymentUndoBanner } from "@/components/finance/PaymentRowActions";
+import { PaymentVoucherButton } from "@/components/finance/PaymentVoucherButton";
+import { SendReceiptWhatsappButton } from "@/components/finance/SendReceiptWhatsappButton";
 import { Select } from "@/components/ui/Select";
 import { ToggleSection } from "@/components/shared/ToggleSection";
 import { listSupplierMonth } from "@/lib/finance/supplierMonth";
@@ -117,6 +119,24 @@ export async function PaymentListPage({ category, searchParams }: { category: Pa
   const supplierMonth = supplierCompanyId ? await listSupplierMonth(supabase, supplierCompanyId, periodMonth) : [];
   const toOpen = supplierMonth.filter((r) => !r.paymentId && r.net > 0);
 
+  // supplier payments that Finance has paid, with a receipt, but whose receipt the purchaser has not sent to the supplier yet (last 60 days)
+  const since = addDaysToDateIso(today, -60);
+  const receiptsToSend =
+    category === "supplier"
+      ? ((
+          await supabase
+            .from("finance_payments")
+            .select("id, payee_name, amount, paid_date, payment_reference, proof_document_id, companies(name)")
+            .in("company_id", adminIds)
+            .eq("category", "supplier")
+            .eq("status", "paid")
+            .is("receipt_sent_at", null)
+            .not("proof_document_id", "is", null)
+            .gte("paid_date", since)
+            .order("paid_date", { ascending: false })
+        ).data ?? [])
+      : [];
+
   const payeeLabel = category === "supplier" ? "Supplier" : category === "rental" ? "Payee" : "Location";
   // "Month" is offered only when every month of the year is listed
   const SORTS = {
@@ -155,7 +175,11 @@ export async function PaymentListPage({ category, searchParams }: { category: Pa
       display: (r: (typeof rows)[number]) => (
         <div className="flex flex-col gap-1.5">
           <Link href={`/finance/payments/${r.id}`} className="font-semibold text-text hover:text-primary">{r.payee_name}</Link>
-          <PaymentRowActions id={r.id} />
+          <div className="flex flex-wrap items-start gap-1.5">
+            <PaymentRowActions id={r.id} />
+            <PaymentVoucherButton paymentId={r.id} voucherNumber={r.voucher_number} voucherDate={r.voucher_date} size="sm" />
+            {category === "supplier" && r.status === "paid" && <SendReceiptWhatsappButton paymentId={r.id} sentAt={r.receipt_sent_at} size="sm" />}
+          </div>
         </div>
       ),
     },
@@ -191,6 +215,7 @@ export async function PaymentListPage({ category, searchParams }: { category: Pa
     },
     { key: "paid", label: "Paid Date", exportValue: (r: (typeof rows)[number]) => dateOrDash(r.paid_date) },
     { key: "ref", label: "Reference", exportValue: (r: (typeof rows)[number]) => r.payment_reference ?? "—" },
+    { key: "pv", label: "PV No.", exportValue: (r: (typeof rows)[number]) => r.voucher_number ?? "—" },
   ];
   const { headers, tableRows } = buildReportRows(rows, columns, (r) => r.id);
 
@@ -231,6 +256,27 @@ export async function PaymentListPage({ category, searchParams }: { category: Pa
           </FilterField>
         )}
       </ListFilters>
+
+      {receiptsToSend.length > 0 && (
+        <SectionCard title={`Receipts not sent to supplier yet (${receiptsToSend.length})`}>
+          <p className="mb-3 text-[12.5px] text-text-secondary">
+            Madam Penny has paid these suppliers. Press the button to send the receipt to the supplier&apos;s PIC on WhatsApp (the message and the receipt link are typed in; press Send in WhatsApp).
+          </p>
+          <div className="-mx-5 -mb-5 divide-y divide-border">
+            {receiptsToSend.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-[13px]">
+                <div>
+                  <Link href={`/finance/payments/${p.id}`} className="font-semibold text-text hover:text-primary">{p.payee_name}</Link>
+                  <div className="text-xs text-text-muted">
+                    {p.companies?.name} · {formatRM(Number(p.amount))} · paid {dateOrDash(p.paid_date)}{p.payment_reference ? ` · ref ${p.payment_reference}` : ""}
+                  </div>
+                </div>
+                <SendReceiptWhatsappButton paymentId={p.id} />
+              </div>
+            ))}
+          </div>
+        </SectionCard>
+      )}
 
       <PaymentSummaryCards summary={summary} />
       {summary.pending > 0 && (

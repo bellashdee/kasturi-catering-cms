@@ -3020,6 +3020,9 @@ export type Database = {
           remarks: string | null
           status: string
           updated_at: string
+          voucher_date: string | null
+          receipt_sent_at: string | null
+          receipt_sent_by: string | null
           utility_location: string | null
           utility_provider: string | null
           utility_type: string | null
@@ -3052,6 +3055,9 @@ export type Database = {
           remarks?: string | null
           status?: string
           updated_at?: string
+          voucher_date?: string | null
+          receipt_sent_at?: string | null
+          receipt_sent_by?: string | null
           utility_location?: string | null
           utility_provider?: string | null
           utility_type?: string | null
@@ -3084,6 +3090,9 @@ export type Database = {
           remarks?: string | null
           status?: string
           updated_at?: string
+          voucher_date?: string | null
+          receipt_sent_at?: string | null
+          receipt_sent_by?: string | null
           utility_location?: string | null
           utility_provider?: string | null
           utility_type?: string | null
@@ -6575,6 +6584,8 @@ export type Database = {
           registration_no: string | null
           status: string
           updated_at: string
+          pic_name: string | null
+          pic_whatsapp: string | null
         }
         Insert: {
           account_code?: string | null
@@ -6595,6 +6606,8 @@ export type Database = {
           registration_no?: string | null
           status?: string
           updated_at?: string
+          pic_name?: string | null
+          pic_whatsapp?: string | null
         }
         Update: {
           account_code?: string | null
@@ -6615,6 +6628,8 @@ export type Database = {
           registration_no?: string | null
           status?: string
           updated_at?: string
+          pic_name?: string | null
+          pic_whatsapp?: string | null
         }
         Relationships: [
           {
