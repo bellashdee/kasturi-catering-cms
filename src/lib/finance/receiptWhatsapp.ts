@@ -60,6 +60,13 @@ export async function prepareReceiptWhatsapp(paymentId: string): Promise<ActionR
     if (urlError || !signed) throw new Error("Could not make a link to the receipt.");
 
     const company = payment.companies?.legal_name || payment.companies?.name || "";
+    // signed with the sender's name and number (Mr. Adlan sends from his own WhatsApp)
+    const [{ data: me }, { data: myRecord }] = await Promise.all([
+      supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle(),
+      admin.from("employees").select("full_name, phone, position").eq("user_id", user.id).eq("status", "active").order("created_at").limit(1).maybeSingle(),
+    ]);
+    const senderName = (myRecord?.full_name || me?.full_name || "").trim().replace(/\s+/g, " ");
+    const sender = senderName ? `— ${senderName}${myRecord?.position ? `, ${myRecord.position}` : ""}${myRecord?.phone ? ` (${myRecord.phone})` : ""}, ${company}` : "";
     const amountPaid = payment.status === "paid" ? Number(payment.amount) : Number(latestPart?.amount ?? 0);
     const paidOn = payment.status === "paid" ? payment.paid_date : latestPart?.payment_date;
     const reference = payment.status === "paid" ? payment.payment_reference : latestPart?.reference_number;
@@ -78,6 +85,7 @@ export async function prepareReceiptWhatsapp(paymentId: string): Promise<ActionR
       signed.signedUrl,
       "",
       "Terima kasih.",
+      ...(sender ? [sender] : []),
     ];
 
     const { error: markError } = await supabase.from("finance_payments").update({ receipt_sent_at: new Date().toISOString(), receipt_sent_by: user.id }).eq("id", paymentId);
