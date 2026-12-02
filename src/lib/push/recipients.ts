@@ -4,8 +4,31 @@ import type { PushPayload } from "@/lib/push/send";
 
 /** Ms. Nabilah: told of every payment a sales agent keys in (and of their changes to it). */
 const NABILAH = "296343b8-f5a1-4226-9d0c-41c75c99bf2a";
+/** Mr. Adlan, the purchaser: sends the payment receipts to the suppliers' PIC. */
+const ADLAN = "0cebe546-3d50-44e8-ab51-e23d2082e23d";
 /** Who gets the phone notification of a new quotation request: Ms. Nabilah and Mr. Adlan only. */
-const QUOTATION_REQUEST_NOTIFY = [NABILAH, "0cebe546-3d50-44e8-ab51-e23d2082e23d"];
+const QUOTATION_REQUEST_NOTIFY = [NABILAH, ADLAN];
+/** Who is told when a supplier has been paid, so the receipt is sent to the supplier's PIC: Mr. Adlan and Ms. Nabilah. */
+const SUPPLIER_PAID_NOTIFY = [ADLAN, NABILAH];
+
+/**
+ * A supplier was paid (in full, or a part): Mr. Adlan and Ms. Nabilah get a phone notification and a notification in the dashboard bell,
+ * so the receipt goes to the supplier's PIC on WhatsApp.
+ */
+async function supplierPaid(admin: SupabaseClient, paymentId: string, amount: unknown, paidDate: string, part: boolean, key: string): Promise<Plan> {
+  const { data } = await admin.from("finance_payments").select("id, company_id, category, payee_name, amount, receipt_sent_at, companies(name)").eq("id", paymentId).maybeSingle();
+  const p = data as { id: string; company_id: string; category: string; payee_name: string; amount: number; receipt_sent_at: string | null; companies?: { name?: string } | null } | null;
+  if (!p || p.category !== "supplier" || p.receipt_sent_at) return null;
+  const title = part ? `Supplier part-paid: send the receipt` : `Supplier paid: send the receipt`;
+  const body = `${p.payee_name} · ${rm(amount ?? p.amount)}${paidDate ? ` · paid ${paidDate.split("-").reverse().join("/")}` : ""}${p.companies?.name ? ` · ${p.companies.name}` : ""} — send the receipt to the supplier's PIC on WhatsApp`;
+  const url = `/finance/payments/${p.id}`;
+  // the dashboard bell too (once for each payment made)
+  await admin.from("priority_notifications").upsert(
+    SUPPLIER_PAID_NOTIFY.map((user_id) => ({ user_id, company_id: p.company_id, item_type: "supplier_receipt", item_id: p.id, period_key: key, severity: "info", title, body, href: url })),
+    { onConflict: "user_id,item_type,item_id,period_key", ignoreDuplicates: true },
+  );
+  return { userIds: SUPPLIER_PAID_NOTIFY, payload: { title, body, url, tag: `supplier-paid-${p.id}` } };
+}
 
 type Row = Record<string, unknown>;
 export type PushEvent = { table: string; op: "INSERT" | "UPDATE"; record: Row; old: Row | null };
@@ -113,6 +136,18 @@ export async function planPush(event: PushEvent): Promise<Plan> {
       const { data } = await admin.from("operation_petty_cash_access").select("user_id").eq("can_see_all", true);
       const ids = (data ?? []).map((x: Row) => str(x.user_id));
       return { userIds: without(ids, r.created_by), payload: { title: "Staff claim to pay", body: `${str(r.claimant_name) || "A staff member"} · ${rm(r.amount)}${str(r.description) ? ` · ${str(r.description)}` : ""}`, url: "/spending/petty-cash", tag: `claim-${str(r.id)}` } };
+    }
+
+    case "finance_payments": {
+      // a supplier payment became Paid (from any page: payment page, Priority Centre, PV, checklist)
+      if (event.op !== "UPDATE" || !old || old.status === "paid" || r.status !== "paid" || r.category !== "supplier") return null;
+      return supplierPaid(admin, str(r.id), r.amount, str(r.paid_date), false, "paid");
+    }
+
+    case "supplier_payments": {
+      // a part payment made on a supplier payment (the full settlement also turns the payment Paid: same notification, replaced)
+      if (event.op !== "INSERT" || r.status !== "paid" || !str(r.finance_payment_id)) return null;
+      return supplierPaid(admin, str(r.finance_payment_id), r.amount, str(r.payment_date), true, `part-${str(r.id)}`);
     }
 
     case "bulletin_posts": {
