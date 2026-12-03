@@ -24,10 +24,11 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
   if (!data) notFound();
   const src = data as SourceRow;
 
-  const [{ data: company }, { data: orders }, { data: events }] = await Promise.all([
+  const [{ data: company }, { data: orders }, { data: events }, { data: customerRows }] = await Promise.all([
     supabase.from("companies").select("name").eq("id", src.company_id).maybeSingle(),
     supabase.from("doc_orders").select("id, kind, doc_number, status, version, is_copy, parent_id").eq("source_id", id).order("created_at"),
     supabase.from("catering_events").select("id, event_name, event_date, autocount_invoice_no").eq("company_id", src.company_id).order("event_date", { ascending: false }).limit(400),
+    supabase.from("customers").select("name, contact_person, phone, email, billing_address, sales_agent").eq("company_id", src.company_id).order("name").limit(2000),
   ]);
   const list = (orders ?? []) as { id: string; kind: "eo" | "do"; doc_number: string; status: keyof typeof STATUS_LABEL; version: number; is_copy: boolean }[];
   const activeEo = list.find((o) => o.kind === "eo" && !o.is_copy && o.status !== "cancelled") ?? null;
@@ -68,6 +69,7 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
         eventId={src.event_id}
         documentId={src.document_id}
         events={eventOptions}
+        customers={((customerRows ?? []) as { name: string; contact_person: string | null; phone: string | null; email: string | null; billing_address: string | null; sales_agent: string | null }[]).filter((c) => c.name)}
         existingEoId={activeEo?.id ?? null}
         cancelled={src.status === "cancelled"}
       />

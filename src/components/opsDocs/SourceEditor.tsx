@@ -10,7 +10,9 @@ import type { SourceData, SourceItem } from "@/lib/opsDocs/types";
 import { ISSUER_OPTIONS, SOURCE_KIND_LABEL, matchIssuer } from "@/lib/opsDocs/types";
 import { AREA, BTN, BTN_DANGER, BTN_PRIMARY, INPUT, LABEL } from "./ui";
 
-type Field = { key: keyof SourceData; label: string; area?: boolean; date?: boolean; need?: string; wide?: boolean; choices?: readonly string[] };
+type Field = { key: keyof SourceData; label: string; area?: boolean; date?: boolean; need?: string; wide?: boolean; choices?: readonly string[]; list?: string };
+
+export type CustomerChoice = { name: string; contact_person: string | null; phone: string | null; email: string | null; billing_address: string | null; sales_agent: string | null };
 
 const GROUPS: { title: string; fields: Field[] }[] = [
   {
@@ -24,7 +26,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
   {
     title: "Customer",
     fields: [
-      { key: "customerName", label: "Customer Name", need: "Customer Name" },
+      { key: "customerName", label: "Customer Name (choose from the list or type)", need: "Customer Name", list: "ops-customers", wide: true },
       { key: "contactPerson", label: "Contact Person" },
       { key: "customerContact", label: "Customer Contact Number" },
       { key: "customerEmail", label: "Customer Email" },
@@ -70,6 +72,7 @@ export function SourceEditor(props: {
   eventId: string | null;
   documentId: string | null;
   events: { id: string; label: string }[];
+  customers: CustomerChoice[];
   existingEoId: string | null;
   cancelled: boolean;
 }) {
@@ -86,6 +89,21 @@ export function SourceEditor(props: {
   const locked = props.cancelled;
 
   const set = (k: keyof SourceData, v: string) => setData((d) => ({ ...d, [k]: v }));
+  // choosing a customer from the list fills the parts that are still empty (what is already there is never overwritten)
+  const setCustomer = (name: string) =>
+    setData((d) => {
+      const c = props.customers.find((x) => x.name.trim().toLowerCase() === name.trim().toLowerCase());
+      if (!c) return { ...d, customerName: name };
+      return {
+        ...d,
+        customerName: c.name,
+        customerAddress: d.customerAddress || c.billing_address || "",
+        contactPerson: d.contactPerson || c.contact_person || "",
+        customerContact: d.customerContact || c.phone || "",
+        customerEmail: d.customerEmail || c.email || "",
+        salesPerson: d.salesPerson || c.sales_agent || "",
+      };
+    });
   const setItem = (i: number, k: keyof SourceItem, v: string) => setData((d) => ({ ...d, items: d.items.map((it, n) => (n === i ? { ...it, [k]: v } : it)) }));
 
   async function save(): Promise<boolean> {
@@ -167,6 +185,7 @@ export function SourceEditor(props: {
         <fieldset key={g.title} className="rounded-xl border border-border bg-surface p-4">
           <legend className="px-1 text-[13px] font-bold text-text">{g.title}</legend>
           <div className="grid gap-3 md:grid-cols-2">
+            {g.title === "Customer" && <datalist id="ops-customers">{props.customers.map((c) => <option key={c.name} value={c.name} />)}</datalist>}
             {g.fields.map((f) => {
               const empty = !!f.need && missing.includes(f.need) && !String(data[f.key]).trim();
               const cls = `${f.area ? AREA : INPUT} ${empty ? "border-warning bg-warning-bg/40" : ""}`;
@@ -182,7 +201,7 @@ export function SourceEditor(props: {
                   ) : f.area ? (
                     <textarea rows={2} value={String(data[f.key])} onChange={(e) => set(f.key, e.target.value)} disabled={locked} className={cls} />
                   ) : (
-                    <input type={f.date ? "date" : "text"} value={String(data[f.key])} onChange={(e) => set(f.key, e.target.value)} disabled={locked} className={cls} />
+                    <input type={f.date ? "date" : "text"} list={f.list} value={String(data[f.key])} onChange={(e) => (f.key === "customerName" ? setCustomer(e.target.value) : set(f.key, e.target.value))} disabled={locked} className={cls} />
                   )}
                   {f.key === "totalPax" && !data.totalPax && firstQty && (
                     <button type="button" className="self-start text-[12px] font-semibold text-primary hover:underline" onClick={() => set("totalPax", firstQty)}>
