@@ -145,7 +145,7 @@ function logoDrawing(d: LayoutDoc, maxW: number, maxH: number, align: "left" | "
 /** The picture (stamp + signature) shown in a sign-off box: it lives in the document body, so it has its own relationship. */
 function stampDrawing(d: LayoutDoc): string {
   const img = d.blocks.flatMap((b) => (b.t === "sign" || b.t === "sigline" ? b.boxes : [])).find((bx) => bx.image)?.image;
-  return img ? drawingXml(img, "rIdStamp", 2, "Company stamp", STAMP_MAX.w, STAMP_MAX.h, "left") : "";
+  return img ? drawingXml(img, "rIdStamp", 2, "Company stamp", STAMP_MAX.w, STAMP_MAX.h, "center") : "";
 }
 
 /** Event Order look: logo in the middle, then the company line, then the document reference line. */

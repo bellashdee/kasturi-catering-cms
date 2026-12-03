@@ -368,7 +368,7 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
         const x = MARGIN + i * (w + gap);
         if (bx.image) {
           const f = fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h);
-          doc.addImage(bx.image.bytes, bx.image.mime === "image/png" ? "PNG" : "JPEG", x + 8, lineY - f.h - 2, f.w, f.h);
+          doc.addImage(bx.image.bytes, bx.image.mime === "image/png" ? "PNG" : "JPEG", x + (w - f.w) / 2, lineY - f.h - 2, f.w, f.h);
         }
         doc.setDrawColor(0, 0, 0).setLineWidth(0.8).line(x, lineY, x + w, lineY);
         doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(0, 0, 0);
@@ -397,7 +397,7 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
         doc.setFont("helvetica", "normal").setFontSize(8.5);
         if (bx.image) {
           const f = fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h);
-          doc.addImage(bx.image.bytes, bx.image.mime === "image/png" ? "PNG" : "JPEG", x + 8, y + 24, f.w, f.h);
+          doc.addImage(bx.image.bytes, bx.image.mime === "image/png" ? "PNG" : "JPEG", x + (w - f.w) / 2, y + 24, f.w, f.h);
         }
         bx.lines.forEach((l, k) => doc.text(plain(l), x + 6, bx.image ? y + 138 + k * 12 : y + 52 + k * 30, { maxWidth: w - 12 }));
       });

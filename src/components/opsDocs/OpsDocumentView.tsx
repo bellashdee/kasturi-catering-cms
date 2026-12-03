@@ -50,10 +50,10 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
         <div key={i} className="mt-4 flex break-inside-avoid gap-9">
           {blk.boxes.map((bx, k) => (
             <div key={k} className="flex flex-1 flex-col justify-end text-[10px]">
-              <div style={{ minHeight: bx.image ? STAMP_MAX.h : 60, display: "flex", alignItems: "flex-end" }}>
+              <div style={{ minHeight: bx.image ? STAMP_MAX.h : 60, display: "flex", alignItems: "flex-end", justifyContent: "center" }}>
                 {bx.image && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={`data:${bx.image.mime};base64,${Buffer.from(bx.image.bytes).toString("base64")}`} alt="Company stamp and signature" style={{ width: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).w, height: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).h, marginLeft: 8 }} />
+                  <img src={`data:${bx.image.mime};base64,${Buffer.from(bx.image.bytes).toString("base64")}`} alt="Company stamp and signature" style={{ width: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).w, height: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).h }} />
                 )}
               </div>
               <div className="border-t-[1.5px] border-black pt-1 text-[10pt] font-bold">{bx.label}</div>
@@ -165,7 +165,7 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
             <div className="font-bold">{bx.label}</div>
             {bx.image && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={`data:${bx.image.mime};base64,${Buffer.from(bx.image.bytes).toString("base64")}`} alt="Company stamp and signature" style={{ width: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).w, height: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).h }} />
+              <img src={`data:${bx.image.mime};base64,${Buffer.from(bx.image.bytes).toString("base64")}`} alt="Company stamp and signature" style={{ width: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).w, height: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).h, display: "block", margin: "0 auto" }} />
             )}
             {bx.lines.map((l, j) => <div key={j} className={`${bx.image ? "mt-1" : "mt-5"} break-words`}>{l}</div>)}
           </div>
