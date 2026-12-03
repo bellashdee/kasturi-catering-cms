@@ -15,13 +15,19 @@ export type Brand = {
   headerNote: string;
   footerText: string;
   logo: Logo | null;
+  /** company stamp + signature; printed in "Approved By" only once the document is approved */
+  stamp: Logo | null;
 };
 
+/** One line (paragraph) inside a panel cell. size is in points; bg fills the whole line, hl only highlights the words. */
+export type Para = { text: string; b?: boolean; u?: boolean; c?: boolean; size?: number; fg?: string; bg?: string; hl?: string };
+
 export type Block =
+  | { t: "panel"; widths: number[]; heads?: { text: string; bg?: string }[]; cells: Para[][] }
   | { t: "kv"; title?: string; rows: [string, string][] }
   | { t: "table"; title?: string; head: string[]; widths: number[]; align: ("l" | "c" | "r")[]; rows: string[][] }
   | { t: "text"; title: string; body: string }
-  | { t: "sign"; boxes: { label: string; lines: string[] }[] };
+  | { t: "sign"; boxes: { label: string; lines: string[]; image?: Logo }[] };
 
 export type LayoutDoc = {
   title: string;
@@ -30,6 +36,10 @@ export type LayoutDoc = {
   version: number;
   brand: Brand;
   meta: [string, string][];
+  /** true: logo and company line in the middle of the page (the Event Order look); false: logo left, company details right */
+  centered?: boolean;
+  /** the small line under the company address, e.g. "EO #: ... Ref: ..." (centered look only) */
+  refLine?: string;
   blocks: Block[];
   footer: string;
   filename: string;
@@ -39,7 +49,7 @@ export const MISSING = "[Missing information]";
 const v = (x: string | null | undefined) => (x && x.trim() ? x.trim() : MISSING);
 const plain = (x: string | null | undefined) => (x && x.trim() ? x.trim() : "-");
 
-export function brandFrom(row: { name: string; registrationNo?: string | null; address?: string | null; phone?: string | null; email?: string | null; headerNote?: string | null; footerText?: string | null }, logo: Logo | null): Brand {
+export function brandFrom(row: { name: string; registrationNo?: string | null; address?: string | null; phone?: string | null; email?: string | null; headerNote?: string | null; footerText?: string | null }, logo: Logo | null, stamp: Logo | null = null): Brand {
   const contact = [row.phone && `Tel: ${row.phone}`, row.email && `Email: ${row.email}`].filter(Boolean).join("   ");
   return {
     name: row.name,
@@ -49,6 +59,7 @@ export function brandFrom(row: { name: string; registrationNo?: string | null; a
     headerNote: row.headerNote ?? "",
     footerText: row.footerText ?? "",
     logo,
+    stamp,
   };
 }
 
@@ -76,54 +87,94 @@ export type OrderRow = {
   data: EoData | DoData;
 };
 
+const YELLOW = "FFFF00";
+const RED = "EE0000";
+const WHITE = "FFFFFF";
+const textLines = (x: string | null | undefined): string[] => (x ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+/** "30" -> "30 PAX"; "30 pax" stays "30 PAX" */
+const paxText = (x: string | null | undefined) => {
+  const t = (x ?? "").trim();
+  if (!t) return MISSING;
+  return /pax|orang|guest|person|org/i.test(t) ? t.toUpperCase() : `${t} PAX`;
+};
+
 export function eoLayout(row: OrderRow, brand: Brand): LayoutDoc {
   const d = row.data as EoData;
-  const addr = d.customerAddress ? `${d.customerName}\n${d.customerAddress}` : d.customerName;
-  const lines = d.menu.length ? d.menu : [];
+  const approved = row.status === "approved" || row.status === "issued"; // the stamp is never printed on a draft
+  const g = (k: keyof EoData) => ((d[k] as string | undefined) ?? "").toString();
+  const menuLines: Para[] = d.menu.length
+    ? d.menu.map((l) => ({
+        text: [l.description, [l.quantity, l.unit].filter(Boolean).join(" ") && `(${[l.quantity, l.unit].filter(Boolean).join(" ")})`, l.remarks && `- ${l.remarks}`].filter(Boolean).join(" "),
+        c: true,
+      }))
+    : [{ text: MISSING, c: true }];
+  const when = (label: string, val: string, required: boolean): Para => ({ text: `${label}: ${val.trim() ? val.trim().toUpperCase() : required ? MISSING : "-"}`, b: true, c: true, fg: WHITE, bg: RED });
+  const section = (title: string, body: string[]): Para[] => [{ text: title, b: true, u: true, hl: YELLOW }, ...body.map((text) => ({ text })), { text: "" }];
+  const catering = [...textLines(g("cateringNotes")), ...textLines(d.setupRequirements)];
+  const right: Para[] = [
+    ...section("CATERING", catering.length ? catering : ["-"]),
+    ...section("KITCHEN", textLines(g("kitchenNotes")).length ? textLines(g("kitchenNotes")) : ["-"]),
+    ...(textLines(d.specialInstructions).length ? section("SPECIAL INSTRUCTIONS", textLines(d.specialInstructions)) : []),
+    ...(textLines(d.additionalRemarks).length ? section("REMARKS", textLines(d.additionalRemarks)) : []),
+  ];
+  const left: Para[] = [
+    ...(g("mealHeading").trim() ? [{ text: g("mealHeading").trim().toUpperCase(), b: true, u: true, c: true } as Para, { text: "" }] : []),
+    ...menuLines,
+    { text: "" },
+    when("EVENT TIME", d.eventTime, true),
+    when("FOOD MUST BE READY", g("foodReadyTime"), false),
+    when("DELIVERY TIME", d.deliveryTime, false),
+  ];
+  const contact = d.contactPhone || d.contactPerson ? [d.contactPhone, d.contactPerson && `(${d.contactPerson})`].filter(Boolean).join(" ") : "";
   return {
-    title: "EVENT ORDER",
+    title: "CATERING EVENT ORDER",
     number: row.docNumber,
     status: STATUS_LABEL[row.status],
     version: row.version,
     brand,
-    meta: [
-      ["EO No", row.docNumber],
-      ["Status", STATUS_LABEL[row.status]],
-      ["Ref. Quotation / Invoice", v(d.refNumber)],
-      ["Version", String(row.version)],
-    ],
+    meta: [],
+    centered: true,
+    refLine: `EO #: ${row.docNumber}     Ref ${d.refKind === "quotation" ? "Quotation" : "Invoice"}: ${d.refNumber || MISSING}     Status: ${STATUS_LABEL[row.status]}     Version: ${row.version}`,
     blocks: [
       {
-        t: "kv",
-        title: "Event Details",
-        rows: [
-          ["Customer", v(addr)],
-          ["Event Name", v(d.eventName)],
-          ["Event Date", d.eventDate ? showDate(d.eventDate) : MISSING],
-          ["Event Time", plain(d.eventTime)],
-          ["Delivery Time", plain(d.deliveryTime)],
-          ["Venue", v(d.venue)],
-          ["Contact Person", v(d.contactPerson)],
-          ["Contact Number", plain(d.contactPhone)],
-          ["Total Pax", v(d.totalPax)],
+        t: "panel",
+        widths: [54, 46],
+        cells: [
+          [
+            { text: `Company: ${v(d.customerName)}`, b: true, size: 11 },
+            { text: `Address: ${d.customerAddress.trim() ? d.customerAddress.trim() : "-"}`, size: 11 },
+            { text: "" },
+            { text: g("servingType").trim() ? g("servingType").trim().toUpperCase() : MISSING, b: true, c: true, size: 20, hl: YELLOW },
+            { text: paxText(d.totalPax), b: true, c: true, size: 20, hl: YELLOW },
+          ],
+          [
+            { text: `Contact No: ${contact || "-"}`, size: 11 },
+            { text: `Email: ${plain(g("email"))}`, size: 11 },
+            { text: `Event Date: ${d.eventDate ? showDate(d.eventDate) : MISSING}`, size: 11, b: true },
+            { text: `Event Venue: ${v(d.venue)}`, size: 11, b: true },
+            ...(d.eventName.trim() ? [{ text: `Event: ${d.eventName.trim()}`, size: 11 } as Para] : []),
+          ],
         ],
       },
       {
-        t: "table",
-        title: "Menu Listing",
-        head: ["No", "Menu / Food Description", "Qty", "Unit", "Remarks"],
-        widths: [6, 52, 10, 10, 22],
-        align: ["c", "l", "r", "c", "l"],
-        rows: lines.length ? lines.map((l, i) => [String(i + 1), l.description || "-", l.quantity || "-", l.unit || "-", l.remarks]) : [["", MISSING, "", "", ""]],
+        t: "panel",
+        widths: [54, 46],
+        cells: [[{ text: `Sales Person: ${g("salesPerson").trim()}`, b: true, size: 11 }], [{ text: `Booked by: ${g("bookedBy").trim()}`, b: true, size: 11 }]],
       },
-      { t: "text", title: "Special Instructions", body: plain(d.specialInstructions) },
-      { t: "text", title: "Setup Requirements", body: plain(d.setupRequirements) },
-      { t: "text", title: "Additional Remarks", body: plain(d.additionalRemarks) },
+      {
+        t: "panel",
+        widths: [54, 46],
+        heads: [
+          { text: "MENU/FOOD", bg: YELLOW },
+          { text: "SET UP", bg: YELLOW },
+        ],
+        cells: [left, right],
+      },
       {
         t: "sign",
         boxes: [
           { label: "Prepared By", lines: [`Name: ${row.preparedByName ?? ""}`, "Signature:", `Date: ${stamp(null)}`] },
-          { label: "Approved By", lines: [`Name: ${row.approvedByName ?? ""}`, "Signature:", `Date: ${stamp(row.approvedAt)}`] },
+          { label: "Approved By", lines: [`Name: ${row.approvedByName ?? ""}`, "Signature / Company Stamp:", `Date: ${stamp(row.approvedAt)}`], ...(approved && brand.stamp ? { image: brand.stamp } : {}) },
         ],
       },
     ],
@@ -140,6 +191,7 @@ export function doLayout(row: OrderRow, brand: Brand): LayoutDoc {
     status: STATUS_LABEL[row.status],
     version: row.version,
     brand,
+    centered: true,
     meta: [
       ["DO No", row.docNumber],
       ["Status", STATUS_LABEL[row.status]],

@@ -27,6 +27,8 @@ const GROUPS: { title: string; fields: Field[] }[] = [
       { key: "customerName", label: "Customer Name", need: "Customer Name" },
       { key: "contactPerson", label: "Contact Person" },
       { key: "customerContact", label: "Customer Contact Number" },
+      { key: "customerEmail", label: "Customer Email" },
+      { key: "salesPerson", label: "Sales Person" },
       { key: "customerAddress", label: "Customer Address", area: true, wide: true },
     ],
   },

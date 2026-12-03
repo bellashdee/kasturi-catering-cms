@@ -1,5 +1,6 @@
 import { brandFrom, type Brand, type OrderRow as LayoutOrder } from "./layout";
 import { imageInfo } from "./image";
+import { DEFAULT_STAMPS } from "./brandAssets";
 import type { Loose, OrderRow, SourceRow, VersionRow } from "./db";
 
 /** The letterhead of a company: its name, address, footer and logo (read from storage). Nothing is invented: a missing part stays empty. */
@@ -9,7 +10,13 @@ export async function loadBrand(supabase: Loose, companyId: string): Promise<Bra
     supabase.from("doc_company_settings").select("*").eq("company_id", companyId).maybeSingle(),
   ]);
   let logo = null;
-  if (s?.logo_path) {
+  if (s?.logo_b64) {
+    // a logo kept inside the settings row (the letterhead logos that were entered for the company)
+    const bytes = new Uint8Array(Buffer.from(s.logo_b64 as string, "base64"));
+    const info = imageInfo(bytes);
+    if (info) logo = { bytes, ...info };
+  }
+  if (!logo && s?.logo_path) {
     const { data: blob } = await supabase.storage.from("company-branding").download(s.logo_path as string);
     if (blob) {
       const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -17,9 +24,17 @@ export async function loadBrand(supabase: Loose, companyId: string): Promise<Bra
       if (info) logo = { bytes, ...info };
     }
   }
+  let stamp = null;
+  const stampB64 = (s?.stamp_b64 as string | null) || DEFAULT_STAMPS[companyId]?.b64;
+  if (stampB64) {
+    const bytes = new Uint8Array(Buffer.from(stampB64, "base64"));
+    const info = imageInfo(bytes);
+    if (info) stamp = { bytes, ...info };
+  }
   const brand = brandFrom(
     { name: (company?.legal_name as string) || (company?.name as string) || "Company", registrationNo: (s?.registration_no as string) ?? (company?.registration_no as string) ?? null, address: s?.address, phone: s?.phone, email: s?.email, headerNote: s?.header_note, footerText: s?.footer_text },
     logo,
+    stamp,
   );
   const missing: string[] = [];
   if (!logo) missing.push("logo");

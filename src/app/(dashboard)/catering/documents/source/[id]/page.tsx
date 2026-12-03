@@ -1,3 +1,4 @@
+import { emptySource } from "@/lib/opsDocs/generate";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -62,7 +63,7 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
       <SourceEditor
         id={src.id}
         kind={src.source_kind}
-        data={src.data}
+        data={{ ...emptySource(), ...src.data }}
         notes={src.extraction_notes}
         eventId={src.event_id}
         documentId={src.document_id}

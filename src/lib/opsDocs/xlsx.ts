@@ -17,10 +17,14 @@ export function buildXlsx(d: LayoutDoc): Uint8Array {
   if (d.brand.contactLine) add({ v: d.brand.contactLine });
   add();
   add({ v: d.title, s: 1 });
+  if (d.refLine) add({ v: d.refLine });
   for (const [k, val] of d.meta) add({ v: k, s: 2 }, { v: val });
   for (const b of d.blocks) {
     add();
-    if (b.t === "kv") {
+    if (b.t === "panel") {
+      if (b.heads) add(...b.heads.map((h) => ({ v: h.text, s: 3 })));
+      add(...b.cells.map((c) => ({ v: c.map((p) => p.text).join("\n"), s: 4 })));
+    } else if (b.t === "kv") {
       if (b.title) add({ v: b.title.toUpperCase(), s: 1 });
       for (const [k, val] of b.rows) add({ v: k, s: 2 }, { v: val });
     } else if (b.t === "table") {

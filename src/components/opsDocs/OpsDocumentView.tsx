@@ -1,4 +1,5 @@
-import type { Block, LayoutDoc } from "@/lib/opsDocs/layout";
+import type { CSSProperties } from "react";
+import type { Block, LayoutDoc, Para } from "@/lib/opsDocs/layout";
 import { fitLogo } from "@/lib/opsDocs/layout";
 
 /** The document as it looks on paper (A4), drawn from the same layout as the PDF and the Word file. Used for the preview and the print page. */
@@ -9,7 +10,44 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
   const cell = "border border-gray-400 px-2 py-1 align-top text-[11px] leading-snug";
   const label = `${cell} bg-gray-100 font-bold`;
 
+  const paraStyle = (p: Para): CSSProperties => ({
+    fontWeight: p.b ? 700 : 400,
+    textDecoration: p.u ? "underline" : undefined,
+    textAlign: p.c ? "center" : "left",
+    fontSize: `${p.size ?? 11}pt`,
+    color: p.fg ? `#${p.fg}` : "#000",
+    background: p.bg ? `#${p.bg}` : undefined,
+    minHeight: p.text ? undefined : "0.9em",
+  });
+
   const renderBlock = (blk: Block, i: number) => {
+    if (blk.t === "panel") {
+      const total = blk.widths.reduce((a, c) => a + c, 0);
+      const bd = "1.5px solid #000";
+      return (
+        <table key={i} className="w-full table-fixed border-collapse" style={{ border: bd }}>
+          <colgroup>{blk.widths.map((w, k) => <col key={k} style={{ width: `${(w / total) * 100}%` }} />)}</colgroup>
+          {blk.heads && (
+            <thead className="table-row-group">
+              <tr>{blk.heads.map((h, k) => <th key={k} style={{ border: bd, background: h.bg ? `#${h.bg}` : undefined, fontSize: "12pt", padding: "3px 6px" }}>{h.text}</th>)}</tr>
+            </thead>
+          )}
+          <tbody>
+            <tr>
+              {blk.cells.map((c, k) => (
+                <td key={k} className="align-top" style={{ border: bd, padding: "4px 0" }}>
+                  {c.map((p, j) => (
+                    <div key={j} className="whitespace-pre-line break-words" style={{ ...paraStyle(p), padding: "0 6px" }}>
+                      {p.hl ? <span style={{ background: `#${p.hl}` }}>{p.text}</span> : p.text}
+                    </div>
+                  ))}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      );
+    }
     if (blk.t === "kv") {
       const wide = (k: string) => k === "Customer" || k === "Venue" || k.startsWith("Delivery Address");
       const rows: [string, string][][] = [];
@@ -83,7 +121,11 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
         {blk.boxes.map((bx, k) => (
           <div key={k} className={`min-h-[110px] flex-1 p-2 text-[11px] ${k > 0 ? "border-l border-gray-400" : ""}`}>
             <div className="font-bold">{bx.label}</div>
-            {bx.lines.map((l, j) => <div key={j} className="mt-5 break-words">{l}</div>)}
+            {bx.image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={`data:${bx.image.mime};base64,${Buffer.from(bx.image.bytes).toString("base64")}`} alt="Company stamp and signature" style={{ width: fitLogo(bx.image, 84, 70).w, height: fitLogo(bx.image, 84, 70).h }} />
+            )}
+            {bx.lines.map((l, j) => <div key={j} className={`${bx.image ? "mt-1" : "mt-5"} break-words`}>{l}</div>)}
           </div>
         ))}
       </div>
@@ -110,16 +152,32 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
     </div>
   );
 
+  const centeredHead = (
+    <div className="text-center">
+      {logoSrc && logo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logoSrc} alt={`${b.name} logo`} style={{ width: fitLogo(b.logo!, 100, 80).w, height: fitLogo(b.logo!, 100, 80).h, margin: "0 auto" }} />
+      ) : (
+        <div className="text-[15px] font-bold">{b.name}</div>
+      )}
+      <div className={`mt-1 text-[10px] leading-snug ${b.addressLines.length ? "text-gray-700" : "text-red-700"}`}>
+        {(b.registrationNo ? `${b.name} (${b.registrationNo})` : b.name) + ", " + (b.addressLines.length ? b.addressLines.join(", ") : "[Company address not set]")}
+      </div>
+      {b.contactLine && <div className="text-[10px] text-gray-700">{b.contactLine}</div>}
+      {doc.refLine && <div className="mt-1 text-[10px] font-bold">{doc.refLine}</div>}
+    </div>
+  );
+
   return (
     <div className={`ops-sheet bg-white text-gray-900 ${forPrint ? "" : "mx-auto w-full max-w-[794px] rounded-lg border border-border p-6 shadow-sm"}`} style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
       <table className="w-full border-collapse">
-        <thead className="table-header-group"><tr><td>{head}<div className="h-2" /></td></tr></thead>
+        <thead className="table-header-group"><tr><td>{doc.centered ? centeredHead : head}<div className="h-2" /></td></tr></thead>
         <tfoot className="table-footer-group"><tr><td><div className="h-2" /></td></tr></tfoot>
         <tbody>
           <tr>
             <td>
               <div className="mb-2 text-center text-[20px] font-extrabold tracking-wide">{doc.title}</div>
-              <table className="w-full table-fixed border-collapse">
+              {doc.meta.length > 0 && <table className="w-full table-fixed border-collapse">
                 <colgroup><col style={{ width: "19%" }} /><col style={{ width: "31%" }} /><col style={{ width: "19%" }} /><col style={{ width: "31%" }} /></colgroup>
                 <tbody>
                   {Array.from({ length: Math.ceil(doc.meta.length / 2) }, (_, r) => (
@@ -129,7 +187,7 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table>}
               {doc.blocks.map(renderBlock)}
               <div className="mt-4 border-t border-gray-300 pt-1 text-center text-[9.5px] text-gray-600">
                 {doc.footer && <div>{doc.footer}</div>}

@@ -22,6 +22,8 @@ export type SourceData = {
   customerName: string;
   customerAddress: string;
   customerContact: string;
+  customerEmail: string;
+  salesPerson: string;
   contactPerson: string;
   docNumber: string;
   docDate: string;
@@ -60,6 +62,15 @@ export type EoData = {
   specialInstructions: string;
   setupRequirements: string;
   additionalRemarks: string;
+  /** the fields below came with the "CATERING EVENT ORDER" format; older Event Orders do not have them (read them with ?? "") */
+  email?: string;
+  servingType?: string; // PACK FOOD, BUFFET, ...
+  salesPerson?: string;
+  bookedBy?: string;
+  foodReadyTime?: string;
+  mealHeading?: string; // BREAKFAST MENU, LUNCH MENU, ...
+  cateringNotes?: string;
+  kitchenNotes?: string;
 };
 
 export type DoData = {

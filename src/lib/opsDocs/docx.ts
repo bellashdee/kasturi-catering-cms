@@ -1,4 +1,4 @@
-import type { Block, LayoutDoc } from "./layout";
+import type { Block, LayoutDoc, Para } from "./layout";
 import { fitLogo } from "./layout";
 import { createZip } from "./zip";
 
@@ -16,14 +16,14 @@ const MARGIN = 851;
 const CONTENT = PAGE_W - MARGIN * 2; // 10204 twips
 const BORDER = '<w:top w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/><w:left w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/><w:right w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/>';
 
-type RunOpts = { bold?: boolean; size?: number; color?: string };
+type RunOpts = { bold?: boolean; size?: number; color?: string; underline?: boolean; hl?: string };
 function run(text: string, o: RunOpts = {}): string {
-  const rpr = `${o.bold ? "<w:b/>" : ""}${o.color ? `<w:color w:val="${o.color}"/>` : ""}${o.size ? `<w:sz w:val="${o.size}"/><w:szCs w:val="${o.size}"/>` : ""}`;
+  const rpr = `${o.bold ? "<w:b/>" : ""}${o.color ? `<w:color w:val="${o.color}"/>` : ""}${o.size ? `<w:sz w:val="${o.size}"/><w:szCs w:val="${o.size}"/>` : ""}${o.underline ? '<w:u w:val="single"/>' : ""}${o.hl ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.hl}"/>` : ""}`;
   const parts = text.split("\n");
   return parts.map((p, i) => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}${i > 0 ? "<w:br/>" : ""}<w:t xml:space="preserve">${esc(p)}</w:t></w:r>`).join("");
 }
-function para(text: string, o: RunOpts & { align?: "left" | "center" | "right"; after?: number; before?: number } = {}): string {
-  return `<w:p><w:pPr><w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 0}"/>${o.align ? `<w:jc w:val="${o.align}"/>` : ""}</w:pPr>${text ? run(text, o) : ""}</w:p>`;
+function para(text: string, o: RunOpts & { align?: "left" | "center" | "right"; after?: number; before?: number; fill?: string } = {}): string {
+  return `<w:p><w:pPr>${o.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.fill}"/>` : ""}<w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 0}"/>${o.align ? `<w:jc w:val="${o.align}"/>` : ""}</w:pPr>${text ? run(text, o) : ""}</w:p>`;
 }
 function cell(width: number, inner: string, o: { shade?: string; span?: number; borders?: boolean } = {}): string {
   return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${o.span ? `<w:gridSpan w:val="${o.span}"/>` : ""}${o.borders === false ? '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>' : ""}${o.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.shade}"/>` : ""}<w:tcMar><w:top w:w="50" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tcMar></w:tcPr>${inner}</w:tc>`;
@@ -33,7 +33,20 @@ function table(grid: number[], rows: string, borders = true): string {
 }
 const heading = (t: string) => para(t.toUpperCase(), { bold: true, size: 20, color: "1F2937", before: 200, after: 80 });
 
-function blockXml(b: Block): string {
+const PANEL_BORDER = '<w:top w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:left w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:right w:val="single" w:sz="8" w:space="0" w:color="000000"/>';
+
+function panelPara(p: Para): string {
+  return para(p.text, { bold: p.b, underline: p.u, size: Math.round((p.size ?? 11) * 2), color: p.fg, hl: p.hl, fill: p.bg, align: p.c ? "center" : "left", after: 20 });
+}
+
+function blockXml(b: Block, d: LayoutDoc): string {
+  if (b.t === "panel") {
+    const total = b.widths.reduce((x, y) => x + y, 0);
+    const grid = b.widths.map((w) => Math.round((w / total) * CONTENT));
+    const head = b.heads ? `<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${b.heads.map((h, i) => cell(grid[i], para(h.text, { bold: true, size: 24, align: "center" }), { shade: h.bg })).join("")}</w:tr>` : "";
+    const body = `<w:tr>${b.cells.map((c, i) => cell(grid[i], c.length ? c.map(panelPara).join("") : para(""))).join("")}</w:tr>`;
+    return `<w:tbl><w:tblPr><w:tblW w:w="${CONTENT}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${PANEL_BORDER}<w:insideH w:val="single" w:sz="8" w:space="0" w:color="000000"/><w:insideV w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:tblBorders></w:tblPr><w:tblGrid>${grid.map((g) => `<w:gridCol w:w="${g}"/>`).join("")}</w:tblGrid>${head}${body}</w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>`;
+  }
   if (b.t === "kv") {
     // two columns of "label | value" pairs; long values (customer, venue, address) take a whole row
     const lw = 1700;
@@ -78,20 +91,43 @@ function blockXml(b: Block): string {
   const w = Math.floor(CONTENT / n);
   const grid = Array.from({ length: n }, () => w);
   const cells = b.boxes
-    .map((bx) => cell(w, para(bx.label, { bold: true, size: 18, after: 60 }) + bx.lines.map((l) => para(l, { size: 18, before: 280 })).join("")))
+    .map((bx) => cell(w, para(bx.label, { bold: true, size: 18, after: 60 }) + (bx.image ? stampDrawing(d) : "") + bx.lines.map((l, i) => para(l, { size: 18, before: bx.image && i === 1 ? 20 : 280 })).join("")))
     .join("");
   return `<w:p><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="0"/></w:pPr></w:p>` + table(grid, `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="2100" w:hRule="atLeast"/></w:trPr>${cells}</w:tr>`);
 }
 
+function drawingXml(img: { width: number; height: number }, rid: string, id: number, name: string, maxW: number, maxH: number, align: "left" | "center"): string {
+  const f = fitLogo({ bytes: new Uint8Array(), mime: "image/png", width: img.width, height: img.height }, maxW, maxH);
+  const cx = f.w * 12700;
+  const cy = f.h * 12700;
+  return `<w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="${align}"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}" descr="${name}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+}
+
+function logoDrawing(d: LayoutDoc, maxW: number, maxH: number, align: "left" | "center"): string {
+  return d.brand.logo ? drawingXml(d.brand.logo, "rIdLogo", 1, "Company logo", maxW, maxH, align) : "";
+}
+
+/** The picture (stamp + signature) shown in a sign-off box: it lives in the document body, so it has its own relationship. */
+function stampDrawing(d: LayoutDoc): string {
+  const img = d.blocks.flatMap((b) => (b.t === "sign" ? b.boxes : [])).find((bx) => bx.image)?.image;
+  return img ? drawingXml(img, "rIdStamp", 2, "Company stamp", 110, 90, "left") : "";
+}
+
+/** Event Order look: logo in the middle, then the company line, then the document reference line. */
+function centeredHeaderXml(d: LayoutDoc): string {
+  const b = d.brand;
+  const line = [b.registrationNo ? `${b.name} (${b.registrationNo})` : b.name, b.addressLines.length ? b.addressLines.join(", ") : "[Company address not set]"].join(", ");
+  const logo = b.logo ? logoDrawing(d, 100, 80, "center") : para(b.name, { bold: true, size: 28, align: "center" });
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">${logo}${para(line, { size: 16, align: "center", color: b.addressLines.length ? "374151" : "B91C1C" })}${b.contactLine ? para(b.contactLine, { size: 16, align: "center", color: "374151" }) : ""}${d.refLine ? para(d.refLine, { size: 16, bold: true, align: "center", before: 40 }) : ""}</w:hdr>`;
+}
+
 function headerXml(d: LayoutDoc): string {
+  if (d.centered) return centeredHeaderXml(d);
   const b = d.brand;
   const lw = 3000;
   let logo = "";
   if (b.logo) {
-    const f = fitLogo(b.logo, 150, 56);
-    const cx = f.w * 12700;
-    const cy = f.h * 12700;
-    logo = `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="1" name="Company logo" descr="${esc(b.name)} logo"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+    logo = logoDrawing(d, 150, 56, "left");
   } else {
     logo = para(b.name, { bold: true, size: 22, color: "111827" });
   }
@@ -124,17 +160,20 @@ export function buildDocx(d: LayoutDoc): Uint8Array {
   }
   const lw = 1900;
   const body =
-    para(d.title, { bold: true, size: 32, align: "center", before: 60, after: 120, color: "111827" }) +
-    table([lw, (CONTENT - lw * 2) / 2, lw, (CONTENT - lw * 2) / 2], metaRows.join("")) +
-    d.blocks.map(blockXml).join("") +
+    para(d.title, { bold: true, size: d.centered ? 36 : 32, align: "center", before: 60, after: 120, color: "111827" }) +
+    (metaRows.length ? table([lw, (CONTENT - lw * 2) / 2, lw, (CONTENT - lw * 2) / 2], metaRows.join("")) : "") +
+    d.blocks.map((b) => blockXml(b, d)).join("") +
     para("");
-  const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rIdHdr"/><w:footerReference w:type="default" r:id="rIdFtr"/><w:pgSz w:w="${PAGE_W}" w:h="${PAGE_H}"/><w:pgMar w:top="2300" w:right="${MARGIN}" w:bottom="1134" w:left="${MARGIN}" w:header="454" w:footer="454" w:gutter="0"/></w:sectPr>`;
-  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}${sect}</w:body></w:document>`;
+  const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rIdHdr"/><w:footerReference w:type="default" r:id="rIdFtr"/><w:pgSz w:w="${PAGE_W}" w:h="${PAGE_H}"/><w:pgMar w:top="${d.centered ? 2900 : 2300}" w:right="${MARGIN}" w:bottom="1134" w:left="${MARGIN}" w:header="454" w:footer="454" w:gutter="0"/></w:sectPr>`;
+  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body}${sect}</w:body></w:document>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="en-MY"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="252" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
   const ext = d.brand.logo ? (d.brand.logo.mime === "image/png" ? "png" : "jpeg") : null;
-  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${ext ? `<Default Extension="${ext}" ContentType="image/${ext}"/>` : ""}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
+  const stampImg = d.blocks.flatMap((b) => (b.t === "sign" ? b.boxes : [])).find((bx) => bx.image)?.image ?? null;
+  const stampExt = stampImg ? (stampImg.mime === "image/png" ? "png" : "jpeg") : null;
+  const exts = [...new Set([ext, stampExt].filter(Boolean))] as string[];
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${exts.map((e) => `<Default Extension="${e}" ContentType="image/${e}"/>`).join("")}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
   const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
-  const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSty" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdHdr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>`;
+  const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSty" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdHdr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>${stampImg ? `<Relationship Id="rIdStamp" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/stamp.${stampExt}"/>` : ""}</Relationships>`;
   const hdrRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${ext ? `<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.${ext}"/>` : ""}</Relationships>`;
   const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(`${d.title} ${d.number}`)}</dc:title><dc:creator>${esc(d.brand.name)}</dc:creator></cp:coreProperties>`;
   return createZip([
@@ -148,5 +187,6 @@ export function buildDocx(d: LayoutDoc): Uint8Array {
     { name: "word/footer1.xml", data: footerXml(d) },
     { name: "docProps/core.xml", data: core },
     ...(ext && d.brand.logo ? [{ name: `word/media/logo.${ext}`, data: d.brand.logo.bytes }] : []),
+    ...(stampExt && stampImg ? [{ name: `word/media/stamp.${stampExt}`, data: stampImg.bytes }] : []),
   ]);
 }

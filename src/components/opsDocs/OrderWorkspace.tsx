@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { amendOrder, duplicateOrder, generateDo, restoreVersion, saveOrder, setOrderStatus, syncDeliveryOrder } from "@/lib/opsDocs/actions";
-import { orderMissing } from "@/lib/opsDocs/generate";
+import { orderMissing, withEoDefaults } from "@/lib/opsDocs/generate";
 import type { DoData, DocKind, DocStatus, EoData, Line, OrderData } from "@/lib/opsDocs/types";
 import { AREA, BTN, BTN_DANGER, BTN_PRIMARY, INPUT, LABEL } from "./ui";
 
@@ -21,10 +21,18 @@ const EO_FIELDS: FieldDef[] = [
   { key: "contactPerson", label: "Contact Person" },
   { key: "contactPhone", label: "Contact Number" },
   { key: "totalPax", label: "Total Pax" },
+  { key: "email", label: "Email" },
+  { key: "servingType", label: "Serving Type (e.g. PACK FOOD, BUFFET)" },
+  { key: "salesPerson", label: "Sales Person" },
+  { key: "bookedBy", label: "Booked By" },
+  { key: "mealHeading", label: "Meal Heading (e.g. BREAKFAST MENU)" },
+  { key: "foodReadyTime", label: "Food Must Be Ready (time)" },
 ];
 const EO_NOTES: FieldDef[] = [
   { key: "specialInstructions", label: "Special Instructions", area: true, wide: true },
-  { key: "setupRequirements", label: "Setup Requirements", area: true, wide: true },
+  { key: "cateringNotes", label: "Set Up - CATERING (one line each)", area: true, wide: true },
+  { key: "kitchenNotes", label: "Set Up - KITCHEN (one line each)", area: true, wide: true },
+  { key: "setupRequirements", label: "Setup Requirements (printed under CATERING)", area: true, wide: true },
   { key: "additionalRemarks", label: "Additional Remarks", area: true, wide: true },
 ];
 const DO_FIELDS: FieldDef[] = [
@@ -59,7 +67,8 @@ export type OrderProps = {
 export function OrderWorkspace(p: OrderProps) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [data, setData] = useState<OrderData>(p.data);
+  const initial = useMemo<OrderData>(() => (p.kind === "eo" ? withEoDefaults(p.data as EoData) : p.data), [p.kind, p.data]);
+  const [data, setData] = useState<OrderData>(initial);
   const [remarks, setRemarks] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -87,7 +96,7 @@ export function OrderWorkspace(p: OrderProps) {
 
   const stopEditing = () => {
     setEditing(false);
-    setData(p.data);
+    setData(initial);
     setRemarks("");
   };
 

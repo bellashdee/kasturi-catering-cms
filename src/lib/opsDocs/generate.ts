@@ -10,7 +10,7 @@ export function normalizeDocNumber(v: string | null | undefined): string | null 
 
 export function emptySource(): SourceData {
   return {
-    companyName: "", customerName: "", customerAddress: "", customerContact: "", contactPerson: "", docNumber: "", docDate: "",
+    companyName: "", customerName: "", customerAddress: "", customerContact: "", customerEmail: "", salesPerson: "", contactPerson: "", docNumber: "", docDate: "",
     eventName: "", eventDate: "", eventTime: "", deliveryTime: "", venue: "", totalPax: "", remarks: "", specialInstructions: "",
     setupRequirements: "", items: [], subtotal: "", discount: "", tax: "", total: "",
   };
@@ -36,6 +36,8 @@ export function sourceFromExtracted(x: Record<string, unknown>): SourceData {
     customerName: s(x.customer_name),
     customerAddress: s(x.customer_address),
     customerContact: s(x.customer_contact),
+    customerEmail: s(x.customer_email),
+    salesPerson: s(x.sales_person),
     contactPerson: s(x.contact_person),
     docNumber: s(x.document_number),
     docDate: s(x.document_date),
@@ -91,6 +93,24 @@ export function eoFromSource(src: SourceData, refKind: string): EoData {
     specialInstructions: src.specialInstructions || src.remarks,
     setupRequirements: src.setupRequirements,
     additionalRemarks: "",
+    email: src.customerEmail,
+    servingType: "",
+    salesPerson: src.salesPerson,
+    bookedBy: src.contactPerson,
+    foodReadyTime: "",
+    mealHeading: "",
+    cateringNotes: "",
+    // the company's own standing kitchen lines (the same two lines as on the sample Event Order); they can be changed on every Event Order
+    kitchenNotes: "- Follow Timing Out Delivery\n- Ensure All Food Is Enough",
+  };
+}
+
+/** An Event Order saved before the new format: the missing fields are filled with empty text so the forms always have something to show. */
+export function withEoDefaults(d: EoData): EoData {
+  return {
+    ...d,
+    email: d.email ?? "", servingType: d.servingType ?? "", salesPerson: d.salesPerson ?? "", bookedBy: d.bookedBy ?? "",
+    foodReadyTime: d.foodReadyTime ?? "", mealHeading: d.mealHeading ?? "", cateringNotes: d.cateringNotes ?? "", kitchenNotes: d.kitchenNotes ?? "",
   };
 }
 
@@ -149,7 +169,8 @@ const FIELD_LABEL: Record<string, string> = {
   refKind: "Reference Type", refNumber: "Reference Quotation / Invoice No", refEoNumber: "Reference EO No", customerName: "Customer Name", customerAddress: "Customer Address",
   eventName: "Event Name", eventDate: "Event Date", eventTime: "Event Time", deliveryTime: "Delivery Time", venue: "Venue", contactPerson: "Contact Person",
   contactPhone: "Contact Number", totalPax: "Total Pax", specialInstructions: "Special Instructions", setupRequirements: "Setup Requirements",
-  additionalRemarks: "Additional Remarks", deliveryDate: "Delivery Date", deliveryAddress: "Delivery Address / Venue", remarks: "Remarks",
+  additionalRemarks: "Additional Remarks", email: "Email", servingType: "Serving Type (PACK FOOD ...)", salesPerson: "Sales Person", bookedBy: "Booked By",
+  foodReadyTime: "Food Must Be Ready", mealHeading: "Meal Heading", cateringNotes: "Set Up - Catering", kitchenNotes: "Set Up - Kitchen", deliveryDate: "Delivery Date", deliveryAddress: "Delivery Address / Venue", remarks: "Remarks",
   deliveredBy: "Delivered By", receivedBy: "Received By", menu: "Menu Line", items: "Item Line",
 };
 
