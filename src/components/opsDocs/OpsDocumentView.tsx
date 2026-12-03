@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Block, LayoutDoc, Para } from "@/lib/opsDocs/layout";
-import { fitLogo } from "@/lib/opsDocs/layout";
+import { fitLogo, STAMP_MAX } from "@/lib/opsDocs/layout";
 
 /** The document as it looks on paper (A4), drawn from the same layout as the PDF and the Word file. Used for the preview and the print page. */
 export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; forPrint?: boolean }) {
@@ -123,7 +123,7 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
             <div className="font-bold">{bx.label}</div>
             {bx.image && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={`data:${bx.image.mime};base64,${Buffer.from(bx.image.bytes).toString("base64")}`} alt="Company stamp and signature" style={{ width: fitLogo(bx.image, 84, 70).w, height: fitLogo(bx.image, 84, 70).h }} />
+              <img src={`data:${bx.image.mime};base64,${Buffer.from(bx.image.bytes).toString("base64")}`} alt="Company stamp and signature" style={{ width: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).w, height: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).h }} />
             )}
             {bx.lines.map((l, j) => <div key={j} className={`${bx.image ? "mt-1" : "mt-5"} break-words`}>{l}</div>)}
           </div>

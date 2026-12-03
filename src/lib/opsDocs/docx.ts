@@ -1,5 +1,5 @@
 import type { Block, LayoutDoc, Para } from "./layout";
-import { fitLogo } from "./layout";
+import { fitLogo, STAMP_MAX } from "./layout";
 import { createZip } from "./zip";
 
 const esc = (t: string) =>
@@ -110,7 +110,7 @@ function logoDrawing(d: LayoutDoc, maxW: number, maxH: number, align: "left" | "
 /** The picture (stamp + signature) shown in a sign-off box: it lives in the document body, so it has its own relationship. */
 function stampDrawing(d: LayoutDoc): string {
   const img = d.blocks.flatMap((b) => (b.t === "sign" ? b.boxes : [])).find((bx) => bx.image)?.image;
-  return img ? drawingXml(img, "rIdStamp", 2, "Company stamp", 110, 90, "left") : "";
+  return img ? drawingXml(img, "rIdStamp", 2, "Company stamp", STAMP_MAX.w, STAMP_MAX.h, "left") : "";
 }
 
 /** Event Order look: logo in the middle, then the company line, then the document reference line. */

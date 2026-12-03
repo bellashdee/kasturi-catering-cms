@@ -245,3 +245,6 @@ export function fitLogo(l: Logo, maxW: number, maxH: number): { w: number; h: nu
   const r = Math.min(maxW / l.width, maxH / l.height, 1e6);
   return { w: Math.round(l.width * r), h: Math.round(l.height * r) };
 }
+
+/** The biggest a company stamp is printed (points): about 3.5 cm high, like a real chop. Same in the screen, PDF and Word file. */
+export const STAMP_MAX = { w: 110, h: 100 };

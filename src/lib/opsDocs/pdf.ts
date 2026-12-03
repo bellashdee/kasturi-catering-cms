@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTableImport from "jspdf-autotable";
 import type { LayoutDoc, Para } from "./layout";
-import { fitLogo } from "./layout";
+import { fitLogo, STAMP_MAX } from "./layout";
 
 // the package is CommonJS: depending on how it is bundled the function is the import itself or its "default"
 const autoTable: typeof autoTableImport = (autoTableImport as unknown as { default?: typeof autoTableImport }).default ?? autoTableImport;
@@ -253,13 +253,13 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
       autoTable(doc, { ...common, startY: y, body: [[plain(blk.body)]], rowPageBreak: "avoid" });
     } else {
       // signature boxes: kept together on one page
-      if (y > pageH - 210) {
+      if (y > pageH - 240) {
         doc.addPage();
         y = TOP;
       }
       const n = blk.boxes.length;
       const w = innerW / n;
-      const boxH = blk.boxes.some((bx) => bx.image) ? 146 : 120;
+      const boxH = blk.boxes.some((bx) => bx.image) ? 176 : 120;
       blk.boxes.forEach((bx, i) => {
         const x = MARGIN + i * w;
         doc.setDrawColor(...GREY).setLineWidth(0.5).rect(x, y + 6, w, boxH);
@@ -267,10 +267,10 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
         doc.text(plain(bx.label), x + 6, y + 20);
         doc.setFont("helvetica", "normal").setFontSize(8.5);
         if (bx.image) {
-          const f = fitLogo(bx.image, 84, 70);
+          const f = fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h);
           doc.addImage(bx.image.bytes, bx.image.mime === "image/png" ? "PNG" : "JPEG", x + 8, y + 24, f.w, f.h);
         }
-        bx.lines.forEach((l, k) => doc.text(plain(l), x + 6, bx.image ? y + 106 + k * 12 : y + 52 + k * 30, { maxWidth: w - 12 }));
+        bx.lines.forEach((l, k) => doc.text(plain(l), x + 6, bx.image ? y + 138 + k * 12 : y + 52 + k * 30, { maxWidth: w - 12 }));
       });
       (doc as unknown as Last).lastAutoTable = { finalY: y + boxH + 6 };
     }
