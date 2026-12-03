@@ -74,6 +74,34 @@ List every distinct item you can identify. If a quantity is not legible, omit th
   ]
 }
 Skip header rows, page headers/footers and total rows. Never invent an event or a value: a cell that is empty stays null. If a row is partly unreadable, still include it with the readable values and name it in "issues".`,
+  autocount_order: `You are reading a catering quotation or invoice printed from AutoCount (it may be a PDF, a scan, a photo, a screenshot, an Excel or a Word file). It will be used to prepare an Event Order and a Delivery Order, so copy only what is printed. Respond with ONLY a JSON object, no other text:
+{
+  "document_kind": "quotation" | "invoice" | "other" (what the document is titled / is),
+  "company_name": the company that ISSUED the document (the letterhead company), as printed, else null,
+  "customer_name": the customer the document is addressed to (Bill To / Customer / To), as printed, else null,
+  "customer_address": the customer's address exactly as printed (keep line breaks as \n), else null,
+  "customer_contact": the customer's phone / mobile number as printed, else null,
+  "contact_person": the person to contact (Attn / Contact / PIC) as printed, else null,
+  "document_number": the quotation or invoice number as printed (e.g. "QT-KI2612/003", "INV-KI2612/005"), else null,
+  "document_date": the document date converted to ISO (YYYY-MM-DD), else null,
+  "event_name": the event name / title only if the document states one (also a description line such as "Event: ..."), else null,
+  "event_date": the event / serving / delivery date converted to ISO (YYYY-MM-DD) ONLY if the document states a date for the event (NOT the document date, NOT the due date), else null,
+  "event_time": the event or serving time as printed (e.g. "7:30 PM"), else null,
+  "delivery_time": the delivery / arrival time as printed, else null,
+  "venue": the event venue / delivery address as printed, else null,
+  "total_pax": the number of pax / guests ONLY if it is printed with a word such as "pax", "orang", "guests", "persons" (e.g. "100 pax"); copy the number as a string. If the document only has quantities without saying they are pax, use null,
+  "remarks": the document's remarks / notes / terms about the order as printed (not the bank details or payment terms boilerplate), else null,
+  "special_instructions": special instructions for the kitchen or service if printed, else null,
+  "setup_requirements": setup requirements (tables, tentage, equipment, ...) if printed, else null,
+  "items": [
+    { "description": the item / menu description EXACTLY as printed, including its sub-lines (keep line breaks as \n), "quantity": the quantity exactly as printed (a string or number), "unit": the unit of measure as printed (e.g. "pax", "set", "pkt") else null, "unit_price": the unit price exactly as printed else null, "line_total": the amount printed for that line else null }
+  ],
+  "subtotal": the subtotal as printed, else null,
+  "discount": the total discount as printed, else null,
+  "tax_amount": the tax / SST amount as printed, else null,
+  "total_amount": the grand total as printed, else null
+}
+Never invent, infer or calculate anything: a field that is not printed on the document is null (the user fills it in later). Do not work out a pax from a quantity, an event date from the document date, or a venue from the customer's address. Copy every line item in the order printed; never merge, skip or reword lines, and never change a price, tax, discount or total.`,
   customer_event_invoice: `You are reading an invoice or order sheet issued to a customer for a catering event. Stock will be deducted for what was supplied, so list every line item (a food item, dish, ingredient or supply, whatever is written) with its quantity. Respond with ONLY a JSON object, no other text:
 {
   "customer_name": the customer's name as printed, else null,

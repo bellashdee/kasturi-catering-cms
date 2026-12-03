@@ -36,6 +36,7 @@ export const MODULE_SECTIONS: Record<string, Section[]> = {
     { key: "catering:calendar", label: "Event Calendar", href: "/catering/calendar", prefixes: ["/catering/calendar"] },
     { key: "catering:quotation-inbox", label: "Quotation Request Inbox", href: "/catering/quotation-requests", prefixes: ["/catering/quotation-requests"] },
     { key: "catering:import", label: "Import Events", href: "/catering/import", prefixes: ["/catering/import"] },
+    { key: "catering:documents", label: "Document Management", href: "/catering/documents", prefixes: ["/catering/documents"] },
     { key: "catering:event-summary", label: "Event Summary", href: "/catering/event-summary", prefixes: ["/catering/event-summary"] },
     { key: "catering:event-report", label: "Event Report", href: "/catering/event-report", prefixes: ["/catering/event-report"] },
     { key: "catering:customers", label: "Customers", href: "/catering/customers", prefixes: ["/catering/customers"] },

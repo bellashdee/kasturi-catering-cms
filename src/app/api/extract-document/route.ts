@@ -9,7 +9,7 @@ import { ensureDocumentMarkdown } from "@/lib/documents/markdown";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const SUPPORTED_TYPES = ["excel", "csv", "pdf", "photo", "screenshot"];
+const SUPPORTED_TYPES = ["excel", "csv", "pdf", "photo", "screenshot", "word", "text"];
 
 /**
  * Reads an uploaded document (PDF incl. scanned, image, Excel, CSV) and returns the extracted fields.

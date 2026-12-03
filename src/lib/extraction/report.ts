@@ -255,7 +255,7 @@ export function buildReport(params: {
       const { page: _page, line_total: lineTotal, ...rest } = it;
       void _page;
       // a supplier invoice is saved exactly as printed, so its form also gets the amount printed for each line
-      return kind === "supplier_invoice" ? { ...rest, line_total: lineTotal } : rest;
+      return kind === "supplier_invoice" || kind === "autocount_order" ? { ...rest, line_total: lineTotal } : rest;
     });
   }
 

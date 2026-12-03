@@ -49,6 +49,8 @@ import { RemoveAssignmentButton } from "@/components/catering/RemoveAssignmentBu
 import { EventMenuFromPdf } from "@/components/catering/EventMenuFromPdf";
 import { DocumentViewLink } from "@/components/shared/DocumentViewLink";
 import { EventFilesCard } from "@/components/catering/EventFilesCard";
+import { loose } from "@/lib/opsDocs/db";
+import { KIND_LABEL as OPS_KIND_LABEL, STATUS_LABEL as OPS_STATUS_LABEL, SOURCE_KIND_LABEL as OPS_SOURCE_LABEL } from "@/lib/opsDocs/types";
 import { EVENT_FILE_KINDS, type EventFile, type EventFileKind } from "@/lib/catering/eventFiles";
 
 function toDeliveryInitial(d: { scheduled_time: string | null; vehicle_id: string | null; driver_id: string | null; delivery_vendor_id: string | null; notes: string | null }) {
@@ -121,6 +123,13 @@ export default async function EventDetailPage({
     supabase.from("documents").select("id, module, original_filename, uploaded_at, uploaded_by").eq("related_table", "catering_events").eq("related_id", id).in("module", [...EVENT_FILE_KINDS]).order("uploaded_at", { ascending: false }),
     supabase.rpc("user_is_company_admin", { target_company_id: event.company_id }),
   ]);
+  const looseDb = loose(supabase);
+  const [{ data: opsOrdersData }, { data: opsSourcesData }] = await Promise.all([
+    looseDb.from("doc_orders").select("id, kind, doc_number, status, version").eq("event_id", id).order("created_at"),
+    looseDb.from("doc_sources").select("id, source_kind, doc_number").eq("event_id", id).neq("status", "cancelled").order("created_at"),
+  ]);
+  const opsOrders = (opsOrdersData ?? []) as { id: string; kind: "eo" | "do"; doc_number: string; status: string; version: number }[];
+  const opsSources = (opsSourcesData ?? []) as { id: string; source_kind: string; doc_number: string | null }[];
   const uploaderIds = Array.from(new Set((fileRows ?? []).map((f) => f.uploaded_by).filter((x): x is string => !!x)));
   const { data: uploaderRows } = uploaderIds.length ? await supabase.from("profiles").select("id, full_name").in("id", uploaderIds) : { data: [] };
   const uploaderName = new Map((uploaderRows ?? []).map((p) => [p.id, p.full_name ?? "—"]));
@@ -277,6 +286,29 @@ export default async function EventDetailPage({
           )}
         </div>
       )}
+
+      <SectionCard
+        title="AutoCount documents, Event Order & Delivery Order"
+        action={<Link href={`/catering/documents?company=${event.company_id}`} className="text-[13px] font-semibold text-primary hover:underline">Document Management</Link>}
+      >
+        {opsOrders.length === 0 && opsSources.length === 0 ? (
+          <EmptyRow text="No AutoCount document is linked to this event. Upload one in Document Management and link it to this event." />
+        ) : (
+          <ul className="flex flex-col gap-1.5 text-[13px]">
+            {opsSources.map((s) => (
+              <li key={s.id}><span className="text-text-muted">{OPS_SOURCE_LABEL[s.source_kind]}:</span> <Link href={`/catering/documents/source/${s.id}`} className="font-bold text-primary hover:underline">{s.doc_number ?? "(no number)"}</Link></li>
+            ))}
+            {opsOrders.map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-2">
+                <span className="text-text-muted">{OPS_KIND_LABEL[o.kind]}:</span>
+                <Link href={`/catering/documents/${o.id}`} className="font-bold text-primary hover:underline">{o.doc_number}</Link>
+                <StatusBadge tone={o.status === "approved" || o.status === "issued" ? "success" : o.status === "cancelled" ? "danger" : o.status === "draft" ? "neutral" : "warning"}>{OPS_STATUS_LABEL[o.status as keyof typeof OPS_STATUS_LABEL]}</StatusBadge>
+                <span className="text-text-muted">v{o.version}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
 
       <SectionCard title="Invoice & BEO">
         <EventFilesCard eventId={id} companyId={event.company_id} files={eventFiles} canRemoveAll={isCompanyAdmin === true} />

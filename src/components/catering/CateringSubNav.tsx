@@ -24,6 +24,7 @@ const GROUPS: WorkGroup[] = [
     title: "Records",
     tabs: [
       { href: "/catering/customers", label: "Customers", match: (p) => p.startsWith("/catering/customers") },
+      { href: "/catering/documents", label: "Document Management", match: (p) => p.startsWith("/catering/documents") },
       { href: "/catering/import", label: "Import Events", match: (p) => p.startsWith("/catering/import") },
     ],
   },

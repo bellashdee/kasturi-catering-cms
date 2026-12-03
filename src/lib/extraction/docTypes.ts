@@ -44,6 +44,7 @@ export const EXPECTED_TYPES: Record<string, DocumentType[]> = {
   purchase_receipt: ["supplier_invoice", "receipt", "delivery_order"],
   customer_invoice: ["customer_invoice"],
   customer_event_invoice: ["customer_invoice", "event_order_beo", "quotation", "delivery_order"],
+  autocount_order: ["quotation", "customer_invoice", "event_order_beo", "other"],
   finance_payment: ["supplier_invoice", "rental_or_utility_bill", "payment_voucher", "bank_payment_proof", "receipt"],
   company_expense: ["receipt", "supplier_invoice", "rental_or_utility_bill", "bank_payment_proof"],
   marketing_expense: ["receipt", "supplier_invoice", "bank_payment_proof"],

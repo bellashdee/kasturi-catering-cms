@@ -1,0 +1,152 @@
+import type { Block, LayoutDoc } from "./layout";
+import { fitLogo } from "./layout";
+import { createZip } from "./zip";
+
+const esc = (t: string) =>
+  t
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const PAGE_W = 11906;
+const PAGE_H = 16838;
+const MARGIN = 851;
+const CONTENT = PAGE_W - MARGIN * 2; // 10204 twips
+const BORDER = '<w:top w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/><w:left w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/><w:right w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/>';
+
+type RunOpts = { bold?: boolean; size?: number; color?: string };
+function run(text: string, o: RunOpts = {}): string {
+  const rpr = `${o.bold ? "<w:b/>" : ""}${o.color ? `<w:color w:val="${o.color}"/>` : ""}${o.size ? `<w:sz w:val="${o.size}"/><w:szCs w:val="${o.size}"/>` : ""}`;
+  const parts = text.split("\n");
+  return parts.map((p, i) => `<w:r>${rpr ? `<w:rPr>${rpr}</w:rPr>` : ""}${i > 0 ? "<w:br/>" : ""}<w:t xml:space="preserve">${esc(p)}</w:t></w:r>`).join("");
+}
+function para(text: string, o: RunOpts & { align?: "left" | "center" | "right"; after?: number; before?: number } = {}): string {
+  return `<w:p><w:pPr><w:spacing w:before="${o.before ?? 0}" w:after="${o.after ?? 0}"/>${o.align ? `<w:jc w:val="${o.align}"/>` : ""}</w:pPr>${text ? run(text, o) : ""}</w:p>`;
+}
+function cell(width: number, inner: string, o: { shade?: string; span?: number; borders?: boolean } = {}): string {
+  return `<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${o.span ? `<w:gridSpan w:val="${o.span}"/>` : ""}${o.borders === false ? '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>' : ""}${o.shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${o.shade}"/>` : ""}<w:tcMar><w:top w:w="50" w:type="dxa"/><w:left w:w="90" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="90" w:type="dxa"/></w:tcMar></w:tcPr>${inner}</w:tc>`;
+}
+function table(grid: number[], rows: string, borders = true): string {
+  return `<w:tbl><w:tblPr><w:tblW w:w="${CONTENT}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${borders ? `<w:tblBorders>${BORDER}<w:insideH w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="9CA3AF"/></w:tblBorders>` : ""}</w:tblPr><w:tblGrid>${grid.map((g) => `<w:gridCol w:w="${g}"/>`).join("")}</w:tblGrid>${rows}</w:tbl>`;
+}
+const heading = (t: string) => para(t.toUpperCase(), { bold: true, size: 20, color: "1F2937", before: 200, after: 80 });
+
+function blockXml(b: Block): string {
+  if (b.t === "kv") {
+    // two columns of "label | value" pairs; long values (customer, venue, address) take a whole row
+    const lw = 1700;
+    const vw = (CONTENT - lw * 2) / 2;
+    const grid = [lw, vw, lw, vw];
+    const rows: string[] = [];
+    const lab = (t: string, w: number) => cell(w, para(t, { bold: true, size: 18 }), { shade: "F3F4F6" });
+    const isWide = (k: string) => k === "Customer" || k === "Venue" || k.startsWith("Delivery Address");
+    let pending: [string, string] | null = null;
+    const flush = () => {
+      if (!pending) return;
+      rows.push(`<w:tr><w:trPr><w:cantSplit/></w:trPr>${lab(pending[0], lw)}${cell(vw, para(pending[1], { size: 18 }))}${cell(lw, para(""), { shade: "F3F4F6" })}${cell(vw, para(""))}</w:tr>`);
+      pending = null;
+    };
+    for (const r of b.rows) {
+      if (isWide(r[0])) {
+        flush();
+        rows.push(`<w:tr><w:trPr><w:cantSplit/></w:trPr>${lab(r[0], lw)}${cell(CONTENT - lw, para(r[1], { size: 18 }), { span: 3 })}</w:tr>`);
+      } else if (!pending) {
+        pending = r;
+      } else {
+        rows.push(`<w:tr><w:trPr><w:cantSplit/></w:trPr>${lab(pending[0], lw)}${cell(vw, para(pending[1], { size: 18 }))}${lab(r[0], lw)}${cell(vw, para(r[1], { size: 18 }))}</w:tr>`);
+        pending = null;
+      }
+    }
+    flush();
+    return (b.title ? heading(b.title) : "") + table(grid, rows.join(""));
+  }
+  if (b.t === "table") {
+    const total = b.widths.reduce((x, y) => x + y, 0);
+    const grid = b.widths.map((w) => Math.round((w / total) * CONTENT));
+    const jc = (a: string) => (a === "c" ? "center" : a === "r" ? "right" : "left");
+    const head = `<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>${b.head.map((h, i) => cell(grid[i], para(h, { bold: true, size: 18, align: "center" }), { shade: "E5E7EB" })).join("")}</w:tr>`;
+    const body = b.rows.map((r) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${r.map((c, i) => cell(grid[i], para(c, { size: 18, align: jc(b.align[i]) }))).join("")}</w:tr>`).join("");
+    return (b.title ? heading(b.title) : "") + table(grid, head + body);
+  }
+  if (b.t === "text") {
+    return heading(b.title) + table([CONTENT], `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cell(CONTENT, para(b.body, { size: 18 }))}</w:tr>`);
+  }
+  // signature boxes
+  const n = b.boxes.length;
+  const w = Math.floor(CONTENT / n);
+  const grid = Array.from({ length: n }, () => w);
+  const cells = b.boxes
+    .map((bx) => cell(w, para(bx.label, { bold: true, size: 18, after: 60 }) + bx.lines.map((l) => para(l, { size: 18, before: 280 })).join("")))
+    .join("");
+  return `<w:p><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="0"/></w:pPr></w:p>` + table(grid, `<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="2100" w:hRule="atLeast"/></w:trPr>${cells}</w:tr>`);
+}
+
+function headerXml(d: LayoutDoc): string {
+  const b = d.brand;
+  const lw = 3000;
+  let logo = "";
+  if (b.logo) {
+    const f = fitLogo(b.logo, 150, 56);
+    const cx = f.w * 12700;
+    const cy = f.h * 12700;
+    logo = `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="1" name="Company logo" descr="${esc(b.name)} logo"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+  } else {
+    logo = para(b.name, { bold: true, size: 22, color: "111827" });
+  }
+  const right =
+    para(b.name, { bold: true, size: 24, align: "right" }) +
+    (b.registrationNo ? para(`Company No: ${b.registrationNo}`, { size: 16, align: "right", color: "4B5563" }) : "") +
+    (b.addressLines.length ? para(b.addressLines.join("\n"), { size: 16, align: "right", color: "4B5563" }) : para("[Company address not set]", { size: 16, align: "right", color: "B91C1C" })) +
+    (b.contactLine ? para(b.contactLine, { size: 16, align: "right", color: "4B5563" }) : "") +
+    (b.headerNote ? para(b.headerNote, { size: 16, align: "right", color: "4B5563" }) : "");
+  const row = `<w:tr>${cell(lw, logo, { borders: false })}${cell(CONTENT - lw, right, { borders: false })}</w:tr>`;
+  const rule = `<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="1" w:color="374151"/></w:pBdr><w:spacing w:after="0"/></w:pPr></w:p>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">${table([lw, CONTENT - lw], row, false)}${rule}</w:hdr>`;
+}
+
+function footerXml(d: LayoutDoc): string {
+  const field = (instr: string) => `<w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:sz w:val="16"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`;
+  const left = d.footer ? `${d.footer}\n` : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="9CA3AF"/></w:pBdr><w:spacing w:after="0"/><w:jc w:val="center"/></w:pPr>${left ? run(left, { size: 16, color: "4B5563" }) : ""}${run(`${d.number}  |  ${d.title}  |  Version ${d.version}  |  Page `, { size: 16, color: "4B5563" })}${field("PAGE")}${run(" of ", { size: 16, color: "4B5563" })}${field("NUMPAGES")}</w:p></w:ftr>`;
+}
+
+/** A real Word file (.docx): editable text and tables, the logo in the header, page numbers in the footer, A4. */
+export function buildDocx(d: LayoutDoc): Uint8Array {
+  const metaRows: string[] = [];
+  for (let i = 0; i < d.meta.length; i += 2) {
+    const a = d.meta[i];
+    const c = d.meta[i + 1];
+    const lw = 1900;
+    const vw = (CONTENT - lw * 2) / 2;
+    metaRows.push(`<w:tr>${cell(lw, para(a[0], { bold: true, size: 18 }), { shade: "F3F4F6" })}${cell(vw, para(a[1], { size: 18 }))}${c ? cell(lw, para(c[0], { bold: true, size: 18 }), { shade: "F3F4F6" }) + cell(vw, para(c[1], { size: 18 })) : cell(lw, para("")) + cell(vw, para(""))}</w:tr>`);
+  }
+  const lw = 1900;
+  const body =
+    para(d.title, { bold: true, size: 32, align: "center", before: 60, after: 120, color: "111827" }) +
+    table([lw, (CONTENT - lw * 2) / 2, lw, (CONTENT - lw * 2) / 2], metaRows.join("")) +
+    d.blocks.map(blockXml).join("") +
+    para("");
+  const sect = `<w:sectPr><w:headerReference w:type="default" r:id="rIdHdr"/><w:footerReference w:type="default" r:id="rIdFtr"/><w:pgSz w:w="${PAGE_W}" w:h="${PAGE_H}"/><w:pgMar w:top="2300" w:right="${MARGIN}" w:bottom="1134" w:left="${MARGIN}" w:header="454" w:footer="454" w:gutter="0"/></w:sectPr>`;
+  const document = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}${sect}</w:body></w:document>`;
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="en-MY"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="252" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
+  const ext = d.brand.logo ? (d.brand.logo.mime === "image/png" ? "png" : "jpeg") : null;
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${ext ? `<Default Extension="${ext}" ContentType="image/${ext}"/>` : ""}<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
+  const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSty" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdHdr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/><Relationship Id="rIdFtr" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/></Relationships>`;
+  const hdrRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${ext ? `<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.${ext}"/>` : ""}</Relationships>`;
+  const core = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(`${d.title} ${d.number}`)}</dc:title><dc:creator>${esc(d.brand.name)}</dc:creator></cp:coreProperties>`;
+  return createZip([
+    { name: "[Content_Types].xml", data: contentTypes },
+    { name: "_rels/.rels", data: rels },
+    { name: "word/document.xml", data: document },
+    { name: "word/styles.xml", data: styles },
+    { name: "word/_rels/document.xml.rels", data: docRels },
+    { name: "word/header1.xml", data: headerXml(d) },
+    { name: "word/_rels/header1.xml.rels", data: hdrRels },
+    { name: "word/footer1.xml", data: footerXml(d) },
+    { name: "docProps/core.xml", data: core },
+    ...(ext && d.brand.logo ? [{ name: `word/media/logo.${ext}`, data: d.brand.logo.bytes }] : []),
+  ]);
+}
