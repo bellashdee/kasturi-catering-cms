@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Block, LayoutDoc, Para } from "@/lib/opsDocs/layout";
-import { fitLogo, STAMP_MAX } from "@/lib/opsDocs/layout";
+import { fitLogo, joinAddress, STAMP_MAX } from "@/lib/opsDocs/layout";
 
 /** The document as it looks on paper (A4), drawn from the same layout as the PDF and the Word file. Used for the preview and the print page. */
 export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; forPrint?: boolean }) {
@@ -21,9 +21,51 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
   });
 
   const renderBlock = (blk: Block, i: number) => {
+    if (blk.t === "items") {
+      const total = blk.widths.reduce((a, c) => a + c, 0);
+      const rule = "1.5px solid #000";
+      const al = (a: string) => (a === "c" ? "center" : a === "r" ? "right" : "left");
+      return (
+        <table key={i} className="mt-2 w-full table-fixed border-collapse" style={{ borderBottom: rule }}>
+          <colgroup>{blk.widths.map((w, k) => <col key={k} style={{ width: `${(w / total) * 100}%` }} />)}</colgroup>
+          <thead className="table-row-group">
+            <tr>{blk.head.map((h, k) => <th key={k} style={{ borderTop: rule, borderBottom: rule, fontWeight: 400, fontSize: "10pt", padding: "3px 6px", textAlign: al(blk.align[k]) }}>{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {blk.rows.map((r, k) => (
+              <tr key={k} className="break-inside-avoid align-top">
+                {r.map((c, j) => (
+                  <td key={j} style={{ padding: "5px 6px 4px" }}>
+                    {c.map((p, n) => <div key={n} className="whitespace-pre-wrap break-words" style={{ ...paraStyle(p), textAlign: p.c ? "center" : al(blk.align[j]), padding: 0 }}>{p.text || "\u00A0"}</div>)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      );
+    }
+    if (blk.t === "sigline") {
+      return (
+        <div key={i} className="mt-4 flex break-inside-avoid gap-9">
+          {blk.boxes.map((bx, k) => (
+            <div key={k} className="flex flex-1 flex-col justify-end text-[10px]">
+              <div style={{ minHeight: bx.image ? STAMP_MAX.h : 60, display: "flex", alignItems: "flex-end" }}>
+                {bx.image && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`data:${bx.image.mime};base64,${Buffer.from(bx.image.bytes).toString("base64")}`} alt="Company stamp and signature" style={{ width: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).w, height: fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h).h, marginLeft: 8 }} />
+                )}
+              </div>
+              <div className="border-t-[1.5px] border-black pt-1 text-[10pt] font-bold">{bx.label}</div>
+              {bx.lines.map((l, j) => <div key={j} className="mt-0.5 break-words text-[9pt]">{l}</div>)}
+            </div>
+          ))}
+        </div>
+      );
+    }
     if (blk.t === "panel") {
       const total = blk.widths.reduce((a, c) => a + c, 0);
-      const bd = "1.5px solid #000";
+      const bd = blk.plain ? "none" : "1.5px solid #000";
       return (
         <table key={i} className="w-full table-fixed border-collapse" style={{ border: bd }}>
           <colgroup>{blk.widths.map((w, k) => <col key={k} style={{ width: `${(w / total) * 100}%` }} />)}</colgroup>
@@ -152,6 +194,24 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
     </div>
   );
 
+  const doHead = (
+    <div className="flex items-start">
+      <div className="w-[120px] shrink-0">
+        {logoSrc && logo && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={logoSrc} alt={`${b.name} logo`} style={{ width: fitLogo(b.logo!, 110, 72).w, height: fitLogo(b.logo!, 110, 72).h }} />
+        )}
+      </div>
+      <div className="flex-1 text-center leading-snug">
+        <div className="text-[15px] font-bold">{b.name.toUpperCase()}</div>
+        {b.registrationNo && <div className="text-[8px]">{b.registrationNo}</div>}
+        <div className={`text-[10px] ${b.addressLines.length ? "" : "text-red-700"}`}>{b.addressLines.length ? joinAddress(b.addressLines) : "[Company address not set]"}</div>
+        {b.contactLine && <div className="text-[10px]">{b.contactLine}</div>}
+      </div>
+      <div className="w-[120px] shrink-0" />
+    </div>
+  );
+
   const centeredHead = (
     <div className="text-center">
       {logoSrc && logo ? (
@@ -161,7 +221,7 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
         <div className="text-[15px] font-bold">{b.name}</div>
       )}
       <div className={`mt-1 text-[10px] leading-snug ${b.addressLines.length ? "text-gray-700" : "text-red-700"}`}>
-        {(b.registrationNo ? `${b.name} (${b.registrationNo})` : b.name) + ", " + (b.addressLines.length ? b.addressLines.join(", ") : "[Company address not set]")}
+        {(b.registrationNo ? `${b.name} (${b.registrationNo})` : b.name) + ", " + (b.addressLines.length ? joinAddress(b.addressLines) : "[Company address not set]")}
       </div>
       {b.contactLine && <div className="text-[10px] text-gray-700">{b.contactLine}</div>}
       {doc.refLine && <div className="mt-1 text-[10px] font-bold">{doc.refLine}</div>}
@@ -171,12 +231,16 @@ export function OpsDocumentView({ doc, forPrint = false }: { doc: LayoutDoc; for
   return (
     <div className={`ops-sheet bg-white text-gray-900 ${forPrint ? "" : "mx-auto w-full max-w-[794px] rounded-lg border border-border p-6 shadow-sm"}`} style={{ fontFamily: "Arial, Helvetica, sans-serif" }}>
       <table className="w-full border-collapse">
-        <thead className="table-header-group"><tr><td>{doc.centered ? centeredHead : head}<div className="h-2" /></td></tr></thead>
+        <thead className="table-header-group"><tr><td>{doc.letterhead === "do" ? doHead : doc.centered ? centeredHead : head}<div className="h-2" /></td></tr></thead>
         <tfoot className="table-footer-group"><tr><td><div className="h-2" /></td></tr></tfoot>
         <tbody>
           <tr>
             <td>
-              <div className="mb-2 text-center text-[20px] font-extrabold tracking-wide">{doc.title}</div>
+              {doc.titleBox ? (
+                <div className="mb-3 flex justify-end"><div className="w-[190px] border-2 border-black py-0.5 text-center text-[22px] font-extrabold">{doc.title}</div></div>
+              ) : (
+                <div className="mb-2 text-center text-[20px] font-extrabold tracking-wide">{doc.title}</div>
+              )}
               {doc.meta.length > 0 && <table className="w-full table-fixed border-collapse">
                 <colgroup><col style={{ width: "19%" }} /><col style={{ width: "31%" }} /><col style={{ width: "19%" }} /><col style={{ width: "31%" }} /></colgroup>
                 <tbody>

@@ -1,7 +1,7 @@
 import { jsPDF } from "jspdf";
 import autoTableImport from "jspdf-autotable";
 import type { LayoutDoc, Para } from "./layout";
-import { fitLogo, STAMP_MAX } from "./layout";
+import { fitLogo, joinAddress, STAMP_MAX } from "./layout";
 
 // the package is CommonJS: depending on how it is bundled the function is the import itself or its "default"
 const autoTable: typeof autoTableImport = (autoTableImport as unknown as { default?: typeof autoTableImport }).default ?? autoTableImport;
@@ -24,7 +24,7 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
   const pageH = doc.internal.pageSize.getHeight();
   const innerW = pageW - MARGIN * 2;
   const b = d.brand;
-  const TOP = d.centered ? 144 : 112;
+  const TOP = d.centered ? 144 : d.letterhead === "do" ? 112 : 112;
 
   const hex = (h: string): [number, number, number] => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 
@@ -40,7 +40,7 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
       y += 24;
     }
     doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(55, 65, 81);
-    const line = [b.registrationNo ? `${b.name} (${b.registrationNo})` : b.name, b.addressLines.length ? b.addressLines.join(", ") : "[Company address not set]"].join(", ");
+    const line = [b.registrationNo ? `${b.name} (${b.registrationNo})` : b.name, b.addressLines.length ? joinAddress(b.addressLines) : "[Company address not set]"].join(", ");
     const wrapped = doc.splitTextToSize(plain(line), innerW) as string[];
     for (const l of wrapped.slice(0, 2)) {
       y += 9.5;
@@ -57,7 +57,38 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
     }
   };
 
+  /** Delivery Order look (AutoCount style): logo on the left, company name and details in the middle. */
+  const drawDoHeader = () => {
+    if (b.logo) {
+      const f = fitLogo(b.logo, 110, 72);
+      doc.addImage(b.logo.bytes, b.logo.mime === "image/png" ? "PNG" : "JPEG", MARGIN, 22, f.w, f.h);
+    }
+    const cx = pageW / 2;
+    let y = 36;
+    doc.setFont("helvetica", "bold").setFontSize(14).setTextColor(0, 0, 0);
+    doc.text(plain(b.name.toUpperCase()), cx, y, { align: "center" });
+    doc.setFont("helvetica", "normal").setTextColor(0, 0, 0);
+    if (b.registrationNo) {
+      y += 11;
+      doc.setFontSize(7);
+      doc.text(plain(b.registrationNo), cx, y, { align: "center" });
+    }
+    doc.setFontSize(8);
+    const addr = b.addressLines.length ? joinAddress(b.addressLines) : "[Company address not set]";
+    if (!b.addressLines.length) doc.setTextColor(185, 28, 28);
+    for (const l of (doc.splitTextToSize(plain(addr), innerW - 240) as string[]).slice(0, 3)) {
+      y += 10;
+      doc.text(l, cx, y, { align: "center" });
+    }
+    doc.setTextColor(0, 0, 0);
+    if (b.contactLine) {
+      y += 10;
+      doc.text(plain(b.contactLine), cx, y, { align: "center" });
+    }
+  };
+
   const drawHeader = () => {
+    if (d.letterhead === "do") return drawDoHeader();
     if (d.centered) return drawCenteredHeader();
     let x = MARGIN;
     if (b.logo) {
@@ -192,7 +223,7 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
           cy += ln.h;
         }
         idx[ci] += take[ci].n;
-        doc.setDrawColor(0, 0, 0).setLineWidth(0.9).rect(x, top, colW[ci], rowH);
+        if (!blk.plain) doc.setDrawColor(0, 0, 0).setLineWidth(0.9).rect(x, top, colW[ci], rowH);
         x += colW[ci];
       });
       y = top + rowH;
@@ -206,8 +237,15 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
   };
 
   drawHeader();
-  doc.setFont("helvetica", "bold").setFontSize(d.centered ? 18 : 16).setTextColor(17, 24, 39);
-  doc.text(plain(d.title), pageW / 2, TOP + 8, { align: "center" });
+  if (d.titleBox) {
+    const bw = 180;
+    doc.setDrawColor(0, 0, 0).setLineWidth(1.5).rect(pageW - MARGIN - bw, TOP, bw, 30);
+    doc.setFont("helvetica", "bold").setFontSize(20).setTextColor(0, 0, 0);
+    doc.text(plain(d.title), pageW - MARGIN - bw / 2, TOP + 22, { align: "center" });
+  } else {
+    doc.setFont("helvetica", "bold").setFontSize(d.centered ? 18 : 16).setTextColor(17, 24, 39);
+    doc.text(plain(d.title), pageW / 2, TOP + 8, { align: "center" });
+  }
   const metaBody: string[][] = [];
   for (let i = 0; i < d.meta.length; i += 2) metaBody.push([d.meta[i][0], plain(d.meta[i][1]), d.meta[i + 1]?.[0] ?? "", plain(d.meta[i + 1]?.[1] ?? "")]);
   if (metaBody.length) autoTable(doc, {
@@ -218,6 +256,7 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
   });
 
   let panelEnd = TOP + 20;
+  if (d.titleBox) (doc as unknown as Last).lastAutoTable = { finalY: TOP + 38 };
   for (const blk of d.blocks) {
     let y = lastY() + 8;
     if (blk.t === "panel") {
@@ -248,6 +287,96 @@ export function buildPdf(d: LayoutDoc): Uint8Array {
       const cs: Record<number, { cellWidth: number; halign: "left" | "center" | "right" }> = {};
       blk.widths.forEach((w, i) => (cs[i] = { cellWidth: (w / total) * innerW, halign: blk.align[i] === "c" ? "center" : blk.align[i] === "r" ? "right" : "left" }));
       autoTable(doc, { ...common, startY: y, head: [blk.head], body: blk.rows.map((r) => r.map(plain)), columnStyles: cs, rowPageBreak: "avoid" });
+    } else if (blk.t === "items") {
+      const total = blk.widths.reduce((a, c) => a + c, 0);
+      const colW = blk.widths.map((w) => (w / total) * innerW);
+      const colX = colW.map((_, i) => MARGIN + colW.slice(0, i).reduce((a, c) => a + c, 0));
+      const PAD = 4;
+      const drawHead = (yy: number) => {
+        doc.setDrawColor(0, 0, 0).setLineWidth(0.8).line(MARGIN, yy, pageW - MARGIN, yy);
+        doc.line(MARGIN, yy + 20, pageW - MARGIN, yy + 20);
+        doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(0, 0, 0);
+        blk.head.forEach((h, i) => {
+          const x = blk.align[i] === "c" ? colX[i] + colW[i] / 2 : colX[i] + PAD;
+          doc.text(plain(h), x, yy + 14, { align: blk.align[i] === "c" ? "center" : "left" });
+        });
+        return yy + 20 + 8;
+      };
+      y = drawHead(y);
+      const lineH = (size: number) => size * 1.3;
+      blk.rows.forEach((row) => {
+        const cellLines = row.map((paras, ci) => {
+          const out: { text: string; p: Para; h: number }[] = [];
+          for (const p of paras) {
+            const size = p.size ?? 10;
+            doc.setFont("helvetica", p.b ? "bold" : "normal").setFontSize(size);
+            const wrapped = p.text ? (doc.splitTextToSize(plain(p.text), colW[ci] - PAD * 2) as string[]) : [""];
+            wrapped.forEach((text) => out.push({ text, p, h: lineH(size) }));
+          }
+          return out;
+        });
+        // the line index to start from in each column (a very long item continues on the next page)
+        const idx = cellLines.map(() => 0);
+        for (;;) {
+          const room = pageH - 60 - y;
+          const take = cellLines.map((col, ci) => {
+            let h = 0;
+            let n = 0;
+            while (idx[ci] + n < col.length && h + col[idx[ci] + n].h <= room) {
+              h += col[idx[ci] + n].h;
+              n++;
+            }
+            return { n, h };
+          });
+          if (take.every((tk) => tk.n === 0) && cellLines.some((col, ci) => idx[ci] < col.length)) {
+            doc.addPage();
+            y = drawHead(TOP);
+            continue;
+          }
+          cellLines.forEach((col, ci) => {
+            let cy = y;
+            for (let k = 0; k < take[ci].n; k++) {
+              const ln = col[idx[ci] + k];
+              doc.setFont("helvetica", ln.p.b ? "bold" : "normal").setFontSize(ln.p.size ?? 10).setTextColor(0, 0, 0);
+              const tw = doc.getTextWidth(ln.text);
+              const centered = ln.p.c || blk.align[ci] === "c";
+              const tx = centered ? colX[ci] + colW[ci] / 2 - tw / 2 : colX[ci] + PAD;
+              doc.text(ln.text, tx, cy + (ln.p.size ?? 10) * 0.95);
+              if (ln.p.u && ln.text) doc.setDrawColor(0, 0, 0).setLineWidth(0.5).line(tx, cy + (ln.p.size ?? 10) * 1.08, tx + tw, cy + (ln.p.size ?? 10) * 1.08);
+              cy += ln.h;
+            }
+            idx[ci] += take[ci].n;
+          });
+          y += Math.max(...take.map((tk) => tk.h), 0) + 6;
+          if (cellLines.every((col, ci) => idx[ci] >= col.length)) break;
+          doc.addPage();
+          y = drawHead(TOP);
+        }
+      });
+      doc.setDrawColor(0, 0, 0).setLineWidth(0.8).line(MARGIN, y + 2, pageW - MARGIN, y + 2);
+      (doc as unknown as Last).lastAutoTable = { finalY: y + 4 };
+    } else if (blk.t === "sigline") {
+      const imgH = blk.boxes.some((bx) => bx.image) ? STAMP_MAX.h : 60;
+      if (y + imgH + 70 > pageH - 50) {
+        doc.addPage();
+        y = TOP;
+      }
+      const gap = 36;
+      const w = (innerW - gap) / 2;
+      const lineY = y + 14 + imgH;
+      blk.boxes.slice(0, 2).forEach((bx, i) => {
+        const x = MARGIN + i * (w + gap);
+        if (bx.image) {
+          const f = fitLogo(bx.image, STAMP_MAX.w, STAMP_MAX.h);
+          doc.addImage(bx.image.bytes, bx.image.mime === "image/png" ? "PNG" : "JPEG", x + 8, lineY - f.h - 2, f.w, f.h);
+        }
+        doc.setDrawColor(0, 0, 0).setLineWidth(0.8).line(x, lineY, x + w, lineY);
+        doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(0, 0, 0);
+        doc.text(plain(bx.label), x + 4, lineY + 13);
+        doc.setFont("helvetica", "normal").setFontSize(9);
+        bx.lines.forEach((l, k) => doc.text(plain(l), x + 4, lineY + 26 + k * 12, { maxWidth: w - 8 }));
+      });
+      (doc as unknown as Last).lastAutoTable = { finalY: lineY + 30 + Math.max(...blk.boxes.map((bx) => bx.lines.length)) * 12 };
     } else if (blk.t === "text") {
       y = sectionTitle(blk.title, y);
       autoTable(doc, { ...common, startY: y, body: [[plain(blk.body)]], rowPageBreak: "avoid" });

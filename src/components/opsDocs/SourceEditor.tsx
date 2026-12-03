@@ -21,6 +21,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
       { key: "companyName", label: "Company (issued by)", choices: ISSUER_OPTIONS, wide: true },
       { key: "docNumber", label: "Quotation / Invoice Number", need: "Quotation / Invoice Number" },
       { key: "docDate", label: "Document Date", date: true },
+      { key: "terms", label: "Terms (e.g. C.O.D.)" },
     ],
   },
   {

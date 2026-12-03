@@ -10,7 +10,7 @@ export function normalizeDocNumber(v: string | null | undefined): string | null 
 
 export function emptySource(): SourceData {
   return {
-    companyName: "", customerName: "", customerAddress: "", customerContact: "", customerEmail: "", salesPerson: "", contactPerson: "", docNumber: "", docDate: "",
+    companyName: "", customerName: "", customerAddress: "", customerContact: "", customerEmail: "", salesPerson: "", terms: "", contactPerson: "", docNumber: "", docDate: "",
     eventName: "", eventDate: "", eventTime: "", deliveryTime: "", venue: "", totalPax: "", remarks: "", specialInstructions: "",
     setupRequirements: "", items: [], subtotal: "", discount: "", tax: "", total: "",
   };
@@ -38,6 +38,7 @@ export function sourceFromExtracted(x: Record<string, unknown>): SourceData {
     customerContact: s(x.customer_contact),
     customerEmail: s(x.customer_email),
     salesPerson: s(x.sales_person),
+    terms: s(x.terms),
     contactPerson: s(x.contact_person),
     docNumber: s(x.document_number),
     docDate: s(x.document_date),
@@ -93,6 +94,7 @@ export function eoFromSource(src: SourceData, refKind: string): EoData {
     specialInstructions: src.specialInstructions || src.remarks,
     setupRequirements: src.setupRequirements,
     additionalRemarks: "",
+    terms: src.terms,
     email: src.customerEmail,
     servingType: "",
     salesPerson: src.salesPerson,
@@ -130,14 +132,24 @@ export function doFromEo(eo: EoData, eoNumber: string): DoData {
     remarks: "",
     deliveredBy: "",
     receivedBy: "",
+    customerAddress: eo.customerAddress,
+    terms: eo.terms ?? "",
+    setUpTime: "",
+    eventTime: eo.eventTime,
+    eventDate: eo.eventDate,
   };
+}
+
+/** A Delivery Order saved before the AutoCount-style format: the missing fields are filled with empty text. */
+export function withDoDefaults(d: DoData): DoData {
+  return { ...d, customerAddress: d.customerAddress ?? "", terms: d.terms ?? "", setUpTime: d.setUpTime ?? "", eventTime: d.eventTime ?? "", eventDate: d.eventDate ?? "" };
 }
 
 /** An approved change to the EO carried into its DO: only what the EO decides is replaced; the DO's own remarks / names stay. */
 export function syncDoWithEo(current: DoData, eo: EoData, eoNumber: string): DoData {
   const fresh = doFromEo(eo, eoNumber);
   const items = fresh.items.map((l, i) => ({ ...l, remarks: current.items[i] && current.items[i].description === l.description ? current.items[i].remarks : "" }));
-  return { ...current, ...fresh, items, remarks: current.remarks, deliveredBy: current.deliveredBy, receivedBy: current.receivedBy };
+  return { ...current, ...fresh, items, remarks: current.remarks, deliveredBy: current.deliveredBy, receivedBy: current.receivedBy, setUpTime: current.setUpTime ?? "", terms: fresh.terms || current.terms || "" };
 }
 
 /** What still has to be filled in before the document may be approved. */
@@ -170,7 +182,7 @@ const FIELD_LABEL: Record<string, string> = {
   eventName: "Event Name", eventDate: "Event Date", eventTime: "Event Time", deliveryTime: "Delivery Time", venue: "Venue", contactPerson: "Contact Person",
   contactPhone: "Contact Number", totalPax: "Total Pax", specialInstructions: "Special Instructions", setupRequirements: "Setup Requirements",
   additionalRemarks: "Additional Remarks", email: "Email", servingType: "Serving Type (PACK FOOD ...)", salesPerson: "Sales Person", bookedBy: "Booked By",
-  foodReadyTime: "Food Must Be Ready", mealHeading: "Meal Heading", cateringNotes: "Set Up - Catering", kitchenNotes: "Set Up - Kitchen", deliveryDate: "Delivery Date", deliveryAddress: "Delivery Address / Venue", remarks: "Remarks",
+  foodReadyTime: "Food Must Be Ready", terms: "Terms", setUpTime: "Set Up Time", mealHeading: "Meal Heading", cateringNotes: "Set Up - Catering", kitchenNotes: "Set Up - Kitchen", deliveryDate: "Delivery Date", deliveryAddress: "Delivery Address / Venue", remarks: "Remarks",
   deliveredBy: "Delivered By", receivedBy: "Received By", menu: "Menu Line", items: "Item Line",
 };
 

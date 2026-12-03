@@ -25,7 +25,11 @@ export type Brand = {
 export type Para = { text: string; b?: boolean; u?: boolean; c?: boolean; size?: number; fg?: string; bg?: string; hl?: string };
 
 export type Block =
-  | { t: "panel"; widths: number[]; heads?: { text: string; bg?: string }[]; cells: Para[][] }
+  | { t: "panel"; widths: number[]; heads?: { text: string; bg?: string }[]; cells: Para[][]; plain?: boolean }
+  /** the item table of a Delivery Order: only a rule under the heading and under the last line, no inner lines; each cell holds lines that can be bold / underlined */
+  | { t: "items"; widths: number[]; head: string[]; align: ("l" | "c" | "r")[]; rows: Para[][][] }
+  /** signature lines (a line to sign on, its label under it, an optional stamp picture above it) */
+  | { t: "sigline"; boxes: { label: string; lines: string[]; image?: Logo }[] }
   | { t: "kv"; title?: string; rows: [string, string][] }
   | { t: "table"; title?: string; head: string[]; widths: number[]; align: ("l" | "c" | "r")[]; rows: string[][] }
   | { t: "text"; title: string; body: string }
@@ -40,6 +44,10 @@ export type LayoutDoc = {
   meta: [string, string][];
   /** true: logo and company line in the middle of the page (the Event Order look); false: logo left, company details right */
   centered?: boolean;
+  /** "do": logo on the left, company name + details in the middle (the AutoCount Delivery Order look) */
+  letterhead?: "do";
+  /** the title is drawn in a box on the right (Delivery Order) instead of in the middle */
+  titleBox?: boolean;
   /** the small line under the company address, e.g. "EO #: ... Ref: ..." (centered look only) */
   refLine?: string;
   blocks: Block[];
@@ -87,6 +95,7 @@ export type OrderRow = {
   preparedByName: string | null;
   approvedByName: string | null;
   approvedAt: string | null;
+  createdAt?: string | null;
   data: EoData | DoData;
 };
 
@@ -186,48 +195,75 @@ export function eoLayout(row: OrderRow, brand: Brand): LayoutDoc {
   };
 }
 
+/** "03/12/2026" for 2026-12-03 (as the AutoCount Delivery Order prints it); anything else is kept as it is */
+const slashDate = (x: string): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec((x ?? "").trim());
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : (x ?? "").trim();
+};
+
+/** A heading line of an item (all capitals, like "LUNCH MENU - BUFFET" or "SECOND DAY | 03/12/2026") is shown bold and underlined; the menu lines under it are plain. */
+const isHeadingLine = (l: string) => /[A-Z]{3}/.test(l) && l === l.toUpperCase();
+
 export function doLayout(row: OrderRow, brand: Brand): LayoutDoc {
   const d = row.data as DoData;
+  const g = (k: keyof DoData) => ((d[k] as string | undefined) ?? "").toString();
+  const approved = row.status === "approved" || row.status === "issued"; // the stamp is never printed on a draft
+  const stampImg = approved ? (brand.stamp ?? brand.chop) : null;
+  const eventDate = g("eventDate") || d.deliveryDate;
+  const info: [string, string][] = [
+    ["No.", row.docNumber],
+    ["Date", row.createdAt ? slashDate(new Date(row.createdAt).toLocaleDateString("en-CA", { timeZone: "Asia/Kuala_Lumpur" })) : "-"],
+    ["Terms", plain(g("terms"))],
+    ["SET UP TIME", plain(g("setUpTime"))],
+    ["EVENT TIME", plain(g("eventTime"))],
+    ["EVENT DATE", eventDate ? slashDate(eventDate) : MISSING],
+    ["DELIVERY TIME", v(d.deliveryTime)],
+    ["Ref. EO No", v(d.refEoNumber)],
+    [d.refKind === "quotation" ? "Ref. Quotation" : "Ref. Invoice", v(d.refNumber)],
+    ["Status", STATUS_LABEL[row.status] + (row.version > 1 ? ` (v${row.version})` : "")],
+    ["EVENT LOCATION", v(d.deliveryAddress)],
+  ];
+  const addr = textLines(g("customerAddress"));
+  const items: Para[][][] = d.items.length
+    ? d.items.map((l, i) => {
+        const desc: Para[] = (l.description || "-").split(/\r?\n/).map((x) => x.trimEnd()).map((x) => (isHeadingLine(x.trim()) ? { text: x.trim(), b: true, u: true, size: 10 } : { text: x, size: 10 }));
+        if (l.remarks.trim()) desc.push({ text: `Remarks: ${l.remarks.trim()}`, size: 9 });
+        return [[{ text: String(i + 1), size: 10 }], desc, [{ text: [l.quantity, l.unit].filter(Boolean).join(" ") || "-", size: 10, c: true }]];
+      })
+    : [[[{ text: "" }], [{ text: MISSING, size: 10 }], [{ text: "" }]]];
   return {
     title: "DELIVERY ORDER",
     number: row.docNumber,
     status: STATUS_LABEL[row.status],
     version: row.version,
     brand,
-    centered: true,
-    meta: [
-      ["DO No", row.docNumber],
-      ["Status", STATUS_LABEL[row.status]],
-      ["Ref. EO No", v(d.refEoNumber)],
-      ["Ref. Quotation / Invoice", v(d.refNumber)],
-    ],
+    letterhead: "do",
+    titleBox: true,
+    meta: [],
     blocks: [
       {
-        t: "kv",
-        title: "Delivery Details",
-        rows: [
-          ["Customer", v(d.customerName)],
-          ["Delivery Date", d.deliveryDate ? showDate(d.deliveryDate) : MISSING],
-          ["Delivery Time", v(d.deliveryTime)],
-          ["Delivery Address / Venue", v(d.deliveryAddress)],
-          ["Contact Person", v(d.contactPerson)],
-          ["Contact Number", plain(d.contactPhone)],
+        t: "panel",
+        plain: true,
+        widths: [44, 20, 36],
+        cells: [
+          [
+            { text: v(d.customerName), b: true, size: 10 },
+            ...(addr.length ? addr.map((text) => ({ text, size: 10 })) : [{ text: "-", size: 10 }]),
+            { text: "" },
+            { text: `Person In Charge : ${plain(d.contactPerson)}`, size: 10 },
+            { text: `Contact Number : ${plain(d.contactPhone)}`, size: 10 },
+          ],
+          info.map(([k]) => ({ text: k, size: 10 })),
+          info.map(([, val]) => ({ text: `: ${val}`, size: 10 })),
         ],
       },
+      { t: "items", widths: [7, 73, 20], head: ["No.", "Description", "Quantity"], align: ["c", "l", "c"], rows: items },
+      ...(textLines(d.remarks).length ? [{ t: "text" as const, title: "Remarks", body: d.remarks.trim() }] : []),
       {
-        t: "table",
-        title: "Items Delivered",
-        head: ["No", "Menu / Item Description", "Qty", "Unit", "Remarks"],
-        widths: [6, 52, 10, 10, 22],
-        align: ["c", "l", "r", "c", "l"],
-        rows: d.items.length ? d.items.map((l, i) => [String(i + 1), l.description || "-", l.quantity || "-", l.unit || "-", l.remarks]) : [["", MISSING, "", "", ""]],
-      },
-      { t: "text", title: "Remarks", body: plain(d.remarks) },
-      {
-        t: "sign",
+        t: "sigline",
         boxes: [
-          { label: "Delivered By", lines: [`Name: ${d.deliveredBy}`, "Signature / Company Stamp:", "Date & Time:"], ...((row.status === "approved" || row.status === "issued") && brand.chop ? { image: brand.chop } : {}) },
-          { label: "Received By", lines: [`Name: ${d.receivedBy}`, "Signature / Company Stamp:", "Date & Time Received:"] },
+          { label: brand.name.toUpperCase(), lines: [`Delivered by: ${g("deliveredBy")}`], ...(stampImg ? { image: stampImg } : {}) },
+          { label: "CUSTOMER SIGNATURE", lines: [`Received by: ${g("receivedBy")}`, "Date & Time Received:"] },
         ],
       },
     ],
@@ -248,3 +284,6 @@ export function fitLogo(l: Logo, maxW: number, maxH: number): { w: number; h: nu
 
 /** The biggest a company stamp is printed (points): about 3.5 cm high, like a real chop. Same in the screen, PDF and Word file. */
 export const STAMP_MAX = { w: 110, h: 100 };
+
+/** The address lines of the letterhead on one line: "No 3, Jalan ...,\nTaman ..." -> "No 3, Jalan ..., Taman ..." (no doubled commas). */
+export const joinAddress = (lines: string[]): string => lines.map((l) => l.trim().replace(/,+$/, "")).join(", ");

@@ -63,6 +63,7 @@ export const toLayoutRow = (o: OrderRow): LayoutOrder => ({
   preparedByName: o.prepared_by_name,
   approvedByName: o.approved_by_name,
   approvedAt: o.approved_at,
+  createdAt: o.created_at,
   data: o.data,
 });
 

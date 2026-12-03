@@ -82,6 +82,7 @@ Skip header rows, page headers/footers and total rows. Never invent an event or 
   "customer_address": the customer's address exactly as printed (keep line breaks as \n), else null,
   "customer_contact": the customer's phone / mobile number as printed, else null,
   "customer_email": the customer's email address as printed, else null,
+  "terms": the payment terms as printed (e.g. "C.O.D.", "30 Days"), else null,
   "sales_person": the salesperson / agent / sales executive printed on the document, else null,
   "contact_person": the person to contact (Attn / Contact / PIC) as printed, else null,
   "document_number": the quotation or invoice number as printed (e.g. "QT-KI2612/003", "INV-KI2612/005"), else null,

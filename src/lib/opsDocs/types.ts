@@ -25,6 +25,7 @@ export type SourceData = {
   customerEmail: string;
   salesPerson: string;
   contactPerson: string;
+  terms: string;
   docNumber: string;
   docDate: string;
   eventName: string;
@@ -62,6 +63,7 @@ export type EoData = {
   specialInstructions: string;
   setupRequirements: string;
   additionalRemarks: string;
+  terms?: string; // payment terms as printed (carried to the Delivery Order)
   /** the fields below came with the "CATERING EVENT ORDER" format; older Event Orders do not have them (read them with ?? "") */
   email?: string;
   servingType?: string; // PACK FOOD, BUFFET, ...
@@ -87,6 +89,12 @@ export type DoData = {
   remarks: string;
   deliveredBy: string;
   receivedBy: string;
+  /** the fields below came with the AutoCount-style Delivery Order; older Delivery Orders do not have them (read them with ?? "") */
+  customerAddress?: string;
+  terms?: string;
+  setUpTime?: string;
+  eventTime?: string;
+  eventDate?: string;
 };
 
 export type OrderData = EoData | DoData;

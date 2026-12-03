@@ -24,6 +24,13 @@ export function buildXlsx(d: LayoutDoc): Uint8Array {
     if (b.t === "panel") {
       if (b.heads) add(...b.heads.map((h) => ({ v: h.text, s: 3 })));
       add(...b.cells.map((c) => ({ v: c.map((p) => p.text).join("\n"), s: 4 })));
+    } else if (b.t === "items") {
+      add(...b.head.map((h) => ({ v: h, s: 3 })));
+      for (const r of b.rows) add(...r.map((c, i) => ({ v: c.map((p) => p.text).join("\n"), s: b.align[i] === "r" ? 5 : 4 })));
+    } else if (b.t === "sigline") {
+      add(...b.boxes.map((bx) => ({ v: bx.label, s: 3 })));
+      const n = Math.max(...b.boxes.map((bx) => bx.lines.length));
+      for (let i = 0; i < n; i++) add(...b.boxes.map((bx) => ({ v: bx.lines[i] ?? "", s: 4 })));
     } else if (b.t === "kv") {
       if (b.title) add({ v: b.title.toUpperCase(), s: 1 });
       for (const [k, val] of b.rows) add({ v: k, s: 2 }, { v: val });

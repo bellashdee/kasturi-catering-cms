@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { amendOrder, duplicateOrder, generateDo, restoreVersion, saveOrder, setOrderStatus, syncDeliveryOrder } from "@/lib/opsDocs/actions";
-import { orderMissing, withEoDefaults } from "@/lib/opsDocs/generate";
+import { orderMissing, withDoDefaults, withEoDefaults } from "@/lib/opsDocs/generate";
 import type { DoData, DocKind, DocStatus, EoData, Line, OrderData } from "@/lib/opsDocs/types";
 import { AREA, BTN, BTN_DANGER, BTN_PRIMARY, INPUT, LABEL } from "./ui";
 
@@ -39,9 +39,14 @@ const DO_FIELDS: FieldDef[] = [
   { key: "refEoNumber", label: "Reference EO No", readOnly: true },
   { key: "refNumber", label: "Reference Quotation / Invoice No", readOnly: true },
   { key: "customerName", label: "Customer Name" },
+  { key: "customerAddress", label: "Customer Address", area: true, wide: true },
+  { key: "terms", label: "Terms (e.g. C.O.D.)" },
+  { key: "setUpTime", label: "Set Up Time" },
+  { key: "eventDate", label: "Event Date", date: true },
+  { key: "eventTime", label: "Event Time" },
   { key: "deliveryDate", label: "Delivery Date", date: true },
   { key: "deliveryTime", label: "Delivery Time" },
-  { key: "deliveryAddress", label: "Delivery Address / Venue", area: true, wide: true },
+  { key: "deliveryAddress", label: "Event Location / Delivery Address", area: true, wide: true },
   { key: "contactPerson", label: "Contact Person" },
   { key: "contactPhone", label: "Contact Number" },
 ];
@@ -67,7 +72,7 @@ export type OrderProps = {
 export function OrderWorkspace(p: OrderProps) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const initial = useMemo<OrderData>(() => (p.kind === "eo" ? withEoDefaults(p.data as EoData) : p.data), [p.kind, p.data]);
+  const initial = useMemo<OrderData>(() => (p.kind === "eo" ? withEoDefaults(p.data as EoData) : withDoDefaults(p.data as DoData)), [p.kind, p.data]);
   const [data, setData] = useState<OrderData>(initial);
   const [remarks, setRemarks] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
