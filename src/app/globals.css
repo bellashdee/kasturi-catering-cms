@@ -491,6 +491,25 @@ a {
 }
 
 /*
+ * Printing a report or a list prints ALL of it: the boxes that scroll on screen (wide tables, long lists) open up so nothing is cut at the
+ * right edge or the bottom, wide tables shrink to the paper, a table's header repeats on every page and a row is never split. The page's
+ * buttons, filters and tabs are left off the paper. (Folded sections are opened before printing by PageTools.)
+ */
+@media print {
+  @page { size: A4; margin: 10mm; }
+  main :is(.overflow-x-auto, .overflow-auto, .overflow-y-auto, .overflow-hidden, .overflow-x-hidden, .overflow-y-hidden) { overflow: visible !important; }
+  main [class*="max-h-"] { max-height: none !important; }
+  main [class*="min-w-"] { min-width: 0 !important; }
+  main table { width: 100% !important; max-width: 100% !important; font-size: 8.5pt !important; }
+  main table :is(td, th) { padding: 2px 4px !important; font-size: 8.5pt !important; }
+  main thead { display: table-header-group; }
+  main tr { break-inside: avoid; }
+  main svg { max-width: 100% !important; height: auto; }
+  main :is(button, select, [data-page-tools], nav[aria-label], form:has(button[type="submit"])) { display: none !important; }
+  main .shadow-sm, main .shadow { box-shadow: none !important; }
+}
+
+/*
  * Dark theme (Settings → Preferences → Theme: Dark, or Auto while the phone / computer is dark). The page script sets data-mode="dark"
  * on <html> before the page is shown. Only the screen changes: printing and PDFs always stay light. Each company keeps its colour
  * (lightened a little so it stays readable on a dark background).

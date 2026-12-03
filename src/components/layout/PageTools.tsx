@@ -45,6 +45,26 @@ export function PageTools() {
   const target = IMPORT_TARGETS.find(([prefix]) => pathname === prefix)?.[1];
   const importHref = target ? `${target}${company ? `?company=${company}` : ""}` : null;
   const [hasOwnImport, setHasOwnImport] = useState(false);
+  const [hasOwnPrint, setHasOwnPrint] = useState(false);
+
+  // Printing prints the whole page: every folded section (<details>) is opened for the paper and closed again afterwards.
+  useEffect(() => {
+    let opened: HTMLDetailsElement[] = [];
+    const before = () => {
+      opened = [...document.querySelectorAll<HTMLDetailsElement>("main details:not([open])")];
+      opened.forEach((d) => (d.open = true));
+    };
+    const after = () => {
+      opened.forEach((d) => (d.open = false));
+      opened = [];
+    };
+    window.addEventListener("beforeprint", before);
+    window.addEventListener("afterprint", after);
+    return () => {
+      window.removeEventListener("beforeprint", before);
+      window.removeEventListener("afterprint", after);
+    };
+  }, []);
 
   useEffect(() => {
     const main = document.querySelector("main");
@@ -52,6 +72,8 @@ export function PageTools() {
     const check = () => {
       const hasOwn = [...main.querySelectorAll("button")].some((b) => !b.closest("[data-page-tools]") && /export excel/i.test(b.textContent ?? ""));
       setHasOwnImport([...main.querySelectorAll("a,button")].some((b) => !b.closest("[data-page-tools]") && /^\s*import/i.test(b.textContent ?? "")));
+      // a page with its own Print button (a report) keeps only that one: never two Print buttons on one page
+      setHasOwnPrint([...main.querySelectorAll("button")].some((b) => !b.closest("[data-page-tools]") && /^\s*print\s*$/i.test(b.textContent ?? "")));
       setState(!hasOwn && readTables(main).length > 0 ? "show" : "none");
     };
     check();
@@ -99,9 +121,11 @@ export function PageTools() {
           <button type="button" onClick={excel} className={buttonClass}>
             Export Excel
           </button>
-          <button type="button" onClick={() => window.print()} className={buttonClass}>
-            Print
-          </button>
+          {!hasOwnPrint && (
+            <button type="button" onClick={() => window.print()} className={buttonClass}>
+              Print
+            </button>
+          )}
         </>
       )}
       {showImport && (
