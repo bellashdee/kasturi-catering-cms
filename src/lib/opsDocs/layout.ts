@@ -17,6 +17,8 @@ export type Brand = {
   logo: Logo | null;
   /** company stamp + signature; printed in "Approved By" only once the document is approved */
   stamp: Logo | null;
+  /** the round company stamp on its own; printed in the Delivery Order once it is approved */
+  chop: Logo | null;
 };
 
 /** One line (paragraph) inside a panel cell. size is in points; bg fills the whole line, hl only highlights the words. */
@@ -49,7 +51,7 @@ export const MISSING = "[Missing information]";
 const v = (x: string | null | undefined) => (x && x.trim() ? x.trim() : MISSING);
 const plain = (x: string | null | undefined) => (x && x.trim() ? x.trim() : "-");
 
-export function brandFrom(row: { name: string; registrationNo?: string | null; address?: string | null; phone?: string | null; email?: string | null; headerNote?: string | null; footerText?: string | null }, logo: Logo | null, stamp: Logo | null = null): Brand {
+export function brandFrom(row: { name: string; registrationNo?: string | null; address?: string | null; phone?: string | null; email?: string | null; headerNote?: string | null; footerText?: string | null }, logo: Logo | null, stamp: Logo | null = null, chop: Logo | null = null): Brand {
   const contact = [row.phone && `Tel: ${row.phone}`, row.email && `Email: ${row.email}`].filter(Boolean).join("   ");
   return {
     name: row.name,
@@ -60,6 +62,7 @@ export function brandFrom(row: { name: string; registrationNo?: string | null; a
     footerText: row.footerText ?? "",
     logo,
     stamp,
+    chop,
   };
 }
 
@@ -223,7 +226,7 @@ export function doLayout(row: OrderRow, brand: Brand): LayoutDoc {
       {
         t: "sign",
         boxes: [
-          { label: "Delivered By", lines: [`Name: ${d.deliveredBy}`, "Signature:", "Date & Time:"] },
+          { label: "Delivered By", lines: [`Name: ${d.deliveredBy}`, "Signature / Company Stamp:", "Date & Time:"], ...((row.status === "approved" || row.status === "issued") && brand.chop ? { image: brand.chop } : {}) },
           { label: "Received By", lines: [`Name: ${d.receivedBy}`, "Signature / Company Stamp:", "Date & Time Received:"] },
         ],
       },

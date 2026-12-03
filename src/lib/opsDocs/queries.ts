@@ -1,6 +1,6 @@
 import { brandFrom, type Brand, type OrderRow as LayoutOrder } from "./layout";
 import { imageInfo } from "./image";
-import { DEFAULT_STAMPS } from "./brandAssets";
+import { DEFAULT_CHOPS, DEFAULT_STAMPS } from "./brandAssets";
 import type { Loose, OrderRow, SourceRow, VersionRow } from "./db";
 
 /** The letterhead of a company: its name, address, footer and logo (read from storage). Nothing is invented: a missing part stays empty. */
@@ -31,10 +31,18 @@ export async function loadBrand(supabase: Loose, companyId: string): Promise<Bra
     const info = imageInfo(bytes);
     if (info) stamp = { bytes, ...info };
   }
+  let chop = null;
+  const chopB64 = DEFAULT_CHOPS[companyId]?.b64;
+  if (chopB64) {
+    const bytes = new Uint8Array(Buffer.from(chopB64, "base64"));
+    const info = imageInfo(bytes);
+    if (info) chop = { bytes, ...info };
+  }
   const brand = brandFrom(
     { name: (company?.legal_name as string) || (company?.name as string) || "Company", registrationNo: (s?.registration_no as string) ?? (company?.registration_no as string) ?? null, address: s?.address, phone: s?.phone, email: s?.email, headerNote: s?.header_note, footerText: s?.footer_text },
     logo,
     stamp,
+    chop,
   );
   const missing: string[] = [];
   if (!logo) missing.push("logo");
