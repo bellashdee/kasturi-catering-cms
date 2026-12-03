@@ -15,9 +15,9 @@ export type Brand = {
   headerNote: string;
   footerText: string;
   logo: Logo | null;
-  /** company stamp + signature; printed in "Approved By" only once the document is approved */
+  /** company stamp + signature; printed in the stamp / sign box once the document is approved */
   stamp: Logo | null;
-  /** the round company stamp on its own; printed in the Delivery Order once it is approved */
+  /** the round company stamp on its own; printed in the stamp / sign box until the document is approved (the person signs over it) */
   chop: Logo | null;
 };
 
@@ -112,7 +112,7 @@ const paxText = (x: string | null | undefined) => {
 
 export function eoLayout(row: OrderRow, brand: Brand): LayoutDoc {
   const d = row.data as EoData;
-  const approved = row.status === "approved" || row.status === "issued"; // the stamp is never printed on a draft
+  const approved = row.status === "approved" || row.status === "issued"; // stamp + signature only once approved; before that only the plain company chop
   const g = (k: keyof EoData) => ((d[k] as string | undefined) ?? "").toString();
   const menuLines: Para[] = d.menu.length
     ? d.menu.map((l) => ({
@@ -186,7 +186,7 @@ export function eoLayout(row: OrderRow, brand: Brand): LayoutDoc {
         t: "sign",
         boxes: [
           { label: "Prepared By", lines: [`Name: ${row.preparedByName ?? ""}`, "Signature:", `Date: ${stamp(null)}`] },
-          { label: "Approved By", lines: [`Name: ${row.approvedByName ?? ""}`, "Signature / Company Stamp:", `Date: ${stamp(row.approvedAt)}`], ...(approved && brand.stamp ? { image: brand.stamp } : {}) },
+          { label: "Approved By", lines: [`Name: ${row.approvedByName ?? ""}`, "Signature / Company Stamp:", `Date: ${stamp(row.approvedAt)}`], ...((approved ? (brand.stamp ?? brand.chop) : brand.chop) ? { image: (approved ? (brand.stamp ?? brand.chop) : brand.chop) as Logo } : {}) },
         ],
       },
     ],
@@ -207,8 +207,8 @@ const isHeadingLine = (l: string) => /[A-Z]{3}/.test(l) && l === l.toUpperCase()
 export function doLayout(row: OrderRow, brand: Brand): LayoutDoc {
   const d = row.data as DoData;
   const g = (k: keyof DoData) => ((d[k] as string | undefined) ?? "").toString();
-  const approved = row.status === "approved" || row.status === "issued"; // the stamp is never printed on a draft
-  const stampImg = approved ? (brand.stamp ?? brand.chop) : null;
+  const approved = row.status === "approved" || row.status === "issued"; // stamp + signature only once approved; before that only the plain company chop
+  const stampImg = approved ? (brand.stamp ?? brand.chop) : brand.chop;
   const eventDate = g("eventDate") || d.deliveryDate;
   const info: [string, string][] = [
     ["No.", row.docNumber],
