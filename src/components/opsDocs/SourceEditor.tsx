@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { cancelSource, generateEo, saveSource } from "@/lib/opsDocs/actions";
+import { cancelSource, deleteSource, generateEo, saveSource } from "@/lib/opsDocs/actions";
 import { sourceMissing } from "@/lib/opsDocs/generate";
 import type { ExtractionNotes } from "@/lib/opsDocs/db";
 import type { SourceData, SourceItem } from "@/lib/opsDocs/types";
@@ -75,6 +75,9 @@ export function SourceEditor(props: {
   customers: CustomerChoice[];
   existingEoId: string | null;
   cancelled: boolean;
+  startEditing: boolean;
+  canDelete: boolean;
+  isAdmin: boolean;
 }) {
   const router = useRouter();
   const [data, setData] = useState<SourceData>(props.data);
@@ -86,7 +89,8 @@ export function SourceEditor(props: {
 
   const missing = useMemo(() => sourceMissing(data), [data]);
   const dirty = JSON.stringify({ data, kind, eventId }) !== JSON.stringify(saved);
-  const locked = props.cancelled;
+  const [editing, setEditing] = useState(props.startEditing && !props.cancelled);
+  const locked = props.cancelled || !editing;
 
   const set = (k: keyof SourceData, v: string) => setData((d) => ({ ...d, [k]: v }));
   // choosing a customer from the list fills the parts that are still empty (what is already there is never overwritten)
@@ -116,6 +120,7 @@ export function SourceEditor(props: {
       return false;
     }
     setSaved({ data, kind, eventId });
+    setEditing(false);
     setMsg({ ok: true, text: "Saved." });
     router.refresh();
     return true;
@@ -134,6 +139,15 @@ export function SourceEditor(props: {
     if (!window.confirm("Cancel this uploaded document? Its number can then be uploaded again.")) return;
     setBusy("cancel");
     const res = await cancelSource(props.id);
+    setBusy(null);
+    if (!res.ok) return setMsg({ ok: false, text: res.error });
+    router.push("/catering/documents");
+  }
+
+  async function remove() {
+    if (!window.confirm("Delete this uploaded document for good? This cannot be undone.")) return;
+    setBusy("delete");
+    const res = await deleteSource(props.id);
     setBusy(null);
     if (!res.ok) return setMsg({ ok: false, text: res.error });
     router.push("/catering/documents");
@@ -252,15 +266,22 @@ export function SourceEditor(props: {
       {msg && <div role="alert" className={`rounded-lg border px-3 py-2 text-[13px] ${msg.ok ? "border-success/30 bg-success-bg text-success" : "border-danger/30 bg-danger-bg text-danger"}`}>{msg.text}</div>}
 
       <div className="sticky bottom-0 flex flex-wrap items-center gap-2 border-t border-border bg-bg/95 py-3">
-        <button type="button" disabled={!dirty || busy !== null || locked} onClick={() => void save()} className={BTN_PRIMARY}>{busy === "save" ? "Saving…" : "Save"}</button>
-        <button type="button" disabled={!dirty || busy !== null} onClick={() => { setData(saved.data); setKind(saved.kind); setEventId(saved.eventId); setMsg(null); }} className={BTN}>Cancel Edit</button>
+        {editing ? (
+          <>
+            <button type="button" disabled={!dirty || busy !== null} onClick={() => void save()} className={BTN_PRIMARY}>{busy === "save" ? "Saving…" : "Save"}</button>
+            <button type="button" disabled={busy !== null} onClick={() => { setData(saved.data); setKind(saved.kind); setEventId(saved.eventId); setMsg(null); setEditing(false); }} className={BTN}>Cancel Edit</button>
+          </>
+        ) : (
+          !props.cancelled && <button type="button" disabled={busy !== null} onClick={() => { setMsg(null); setEditing(true); }} className={BTN_PRIMARY}>Edit</button>
+        )}
         {props.existingEoId ? (
           <Link href={`/catering/documents/${props.existingEoId}`} className={BTN}>Open Event Order</Link>
         ) : (
-          <button type="button" disabled={busy !== null || locked} onClick={() => void makeEo()} className={BTN_PRIMARY}>{busy === "eo" ? "Making…" : "Save & make Event Order"}</button>
+          !props.cancelled && <button type="button" disabled={busy !== null} onClick={() => void makeEo()} className={editing ? BTN : BTN_PRIMARY}>{busy === "eo" ? "Making…" : dirty ? "Save & make Event Order" : "Make Event Order"}</button>
         )}
         <span className="flex-1" />
-        {!props.cancelled && <button type="button" disabled={busy !== null} onClick={() => void cancel()} className={BTN_DANGER}>Cancel this document</button>}
+        {!props.cancelled && <button type="button" disabled={busy !== null} onClick={() => void cancel()} className={BTN}>Cancel this document</button>}
+        {props.isAdmin && props.canDelete && <button type="button" disabled={busy !== null} onClick={() => void remove()} className={BTN_DANGER}>{busy === "delete" ? "Deleting…" : "Delete"}</button>}
       </div>
     </div>
   );

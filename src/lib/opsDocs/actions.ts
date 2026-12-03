@@ -160,6 +160,22 @@ export async function cancelSource(id: string): Promise<ActionResult> {
   }, "Could not cancel the document.");
 }
 
+/** Deletes an uploaded document for good. Only when no Event Order / Delivery Order was ever made from it (those keep their history), and only a company admin. */
+export async function deleteSource(id: string): Promise<ActionResult> {
+  return runAction(async () => {
+    const { supabase } = await context();
+    const { data: row } = await supabase.from("doc_sources").select("id").eq("id", id).maybeSingle();
+    if (!row) throw new Error("This document was not found.");
+    const { data: made } = await supabase.from("doc_orders").select("id").eq("source_id", id).limit(1);
+    if (made && made.length > 0) throw new Error("An Event Order / Delivery Order was made from this document, and their history must be kept. Use Cancel instead of Delete.");
+    const { data: gone, error } = await supabase.from("doc_sources").delete().eq("id", id).select("id");
+    if (error) throw dbError(error, "Could not delete.");
+    if (!gone || gone.length === 0) throw new Error("Only a company admin can delete a document.");
+    revalidatePath(BASE);
+    return {};
+  }, "Could not delete the document.");
+}
+
 /* ───────────────────────── Event Orders and Delivery Orders ───────────────────────── */
 
 async function addVersion(supabase: Loose, order: { id: string; company_id: string }, v: { version: number; action: string; status: DocStatus; data: unknown; changes: Change[]; remarks?: string | null; userId: string; userName: string }) {

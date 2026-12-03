@@ -15,22 +15,26 @@ import { formatMalaysiaDateTime } from "@/lib/format";
 export const dynamic = "force-dynamic";
 
 /** An uploaded AutoCount quotation / invoice: what was read from it, to check and complete, and the Event / Delivery Orders made from it. */
-export default async function SourcePage({ params }: { params: Promise<{ id: string }> }) {
+export default async function SourcePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
   const session = await getSessionContext();
   if (!session) redirect("/login");
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = loose(await createClient());
   const { data } = await supabase.from("doc_sources").select("*").eq("id", id).maybeSingle();
   if (!data) notFound();
   const src = data as SourceRow;
 
-  const [{ data: company }, { data: orders }, { data: events }, { data: customerRows }] = await Promise.all([
+  const [{ data: company }, { data: orders }, { data: events }, { data: customerRows }, { data: adminIds }] = await Promise.all([
     supabase.from("companies").select("name").eq("id", src.company_id).maybeSingle(),
     supabase.from("doc_orders").select("id, kind, doc_number, status, version, is_copy, parent_id").eq("source_id", id).order("created_at"),
     supabase.from("catering_events").select("id, event_name, event_date, autocount_invoice_no").eq("company_id", src.company_id).order("event_date", { ascending: false }).limit(400),
     supabase.from("customers").select("name, contact_person, phone, email, billing_address, sales_agent").eq("company_id", src.company_id).order("name").limit(2000),
+    supabase.rpc("user_admin_company_ids"),
   ]);
   const list = (orders ?? []) as { id: string; kind: "eo" | "do"; doc_number: string; status: keyof typeof STATUS_LABEL; version: number; is_copy: boolean }[];
+  const orderCount = list.length;
+  const isAdmin = Array.isArray(adminIds) && (adminIds as unknown[]).some((x) => (typeof x === "string" ? x : (x as { user_admin_company_ids?: string })?.user_admin_company_ids) === src.company_id);
   const activeEo = list.find((o) => o.kind === "eo" && !o.is_copy && o.status !== "cancelled") ?? null;
   const eventOptions = ((events ?? []) as { id: string; event_name: string; event_date: string; autocount_invoice_no: string | null }[]).map((e) => ({ id: e.id, label: `${e.event_date} · ${e.event_name}${e.autocount_invoice_no ? ` · ${e.autocount_invoice_no}` : ""}` }));
 
@@ -72,6 +76,9 @@ export default async function SourcePage({ params }: { params: Promise<{ id: str
         customers={((customerRows ?? []) as { name: string; contact_person: string | null; phone: string | null; email: string | null; billing_address: string | null; sales_agent: string | null }[]).filter((c) => c.name)}
         existingEoId={activeEo?.id ?? null}
         cancelled={src.status === "cancelled"}
+        startEditing={sp.edit === "1" || src.status === "extracted"}
+        canDelete={orderCount === 0}
+        isAdmin={isAdmin}
       />
     </div>
   );

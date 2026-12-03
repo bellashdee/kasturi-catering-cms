@@ -1,3 +1,4 @@
+import { RowActions } from "@/components/opsDocs/RowActions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -185,8 +186,8 @@ export default async function DocumentManagementPage({ searchParams }: { searchP
             <EmptyRow text={allRows[tab].length === 0 ? (tab === "amendments" ? "No document is waiting for re-approval after an amendment." : "Nothing here yet.") : "Nothing matches these filters."} />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-[13px]">
-                <thead><tr className="text-left text-[12px] text-text-secondary"><th className="pb-2">Type</th><th className="pb-2">Number</th><th className="pb-2">Customer</th><th className="pb-2">Event</th><th className="pb-2">Event Date</th><th className="pb-2">Company</th><th className="pb-2">Status</th><th className="pb-2">Updated</th></tr></thead>
+              <table className="w-full min-w-[1000px] text-[13px]">
+                <thead><tr className="text-left text-[12px] text-text-secondary"><th className="pb-2">Type</th><th className="pb-2">Number</th><th className="pb-2">Customer</th><th className="pb-2">Event</th><th className="pb-2">Event Date</th><th className="pb-2">Company</th><th className="pb-2">Status</th><th className="pb-2">Updated</th><th className="pb-2">Actions</th></tr></thead>
                 <tbody>
                   {list.map((r) => (
                     <tr key={`${r.type}-${r.id}`} className="border-t border-border align-top">
@@ -197,7 +198,8 @@ export default async function DocumentManagementPage({ searchParams }: { searchP
                       <td className="py-2 pr-3 whitespace-nowrap">{r.eventDate || "—"}</td>
                       <td className="py-2 pr-3">{r.company}</td>
                       <td className="py-2 pr-3"><StatusBadge tone={tone(r.status)}>{r.statusLabel}</StatusBadge></td>
-                      <td className="py-2 whitespace-nowrap text-text-muted">{formatMalaysiaDateTime(r.when)}</td>
+                      <td className="py-2 pr-3 whitespace-nowrap text-text-muted">{formatMalaysiaDateTime(r.when)}</td>
+                      <td className="py-2"><RowActions href={r.href} sourceId={r.type === "eo" || r.type === "do" ? null : r.id} status={r.status} canDelete={isAnyAdmin} /></td>
                     </tr>
                   ))}
                 </tbody>
