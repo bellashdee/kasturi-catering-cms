@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth";
 import { resolveCompanyScope } from "@/lib/companyScope";
+import { onlyCatering } from "@/lib/cateringCompanies";
 import { todayInMalaysia } from "@/lib/format";
 import { formatRM } from "@/lib/finance/payments";
 import { pettyCashAccess } from "@/lib/pettyCash/access";
@@ -85,7 +86,7 @@ export default async function EventTaggingPage({ searchParams }: { searchParams:
   }
 
   const { data: allCompanies } = await supabase.from("companies").select("id, name").order("name");
-  const companies = allCompanies ?? [];
+  const companies = onlyCatering(allCompanies ?? []); // catering companies only: O2 Life is a restaurant
   const { accessibleIds, targetCompanyIds } = resolveCompanyScope(session, companies, sp.company);
 
   // the period: a whole month (default: this month) or one week (Monday to Sunday)

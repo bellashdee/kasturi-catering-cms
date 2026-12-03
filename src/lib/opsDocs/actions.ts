@@ -1,5 +1,6 @@
 "use server";
 
+import { CATERING_COMPANY_IDS } from "@/lib/cateringCompanies";
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
@@ -50,6 +51,7 @@ export async function createSource(input: {
 }): Promise<ActionResult<{ id: string; duplicate: boolean }>> {
   return runAction(async () => {
     const { session, supabase } = await context();
+    if (!CATERING_COMPANY_IDS.includes(input.companyId)) throw new Error("Event Orders and Delivery Orders are only for the catering companies (Kasturi Indah and Signature Solution).");
     const { data: doc } = await supabase.from("documents").select("id, company_id, uploaded_by, storage_path, original_filename").eq("id", input.documentId).maybeSingle();
     if (!doc || doc.company_id !== input.companyId) throw new Error("The uploaded file was not found. Upload it again.");
     if (doc.uploaded_by !== session.userId) throw new Error("Only the person who uploaded the file can file it.");

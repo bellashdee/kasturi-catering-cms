@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getSessionContext } from "@/lib/auth";
+import { onlyCatering } from "@/lib/cateringCompanies";
 import { resolveCompanyScope } from "@/lib/companyScope";
 import { loose, type OrderRow, type SourceRow, type VersionRow } from "@/lib/opsDocs/db";
 import { DOC_STATUSES, KIND_LABEL, SOURCE_KIND_LABEL, STATUS_LABEL, type DoData, type EoData } from "@/lib/opsDocs/types";
@@ -42,7 +43,7 @@ export default async function DocumentManagementPage({ searchParams }: { searchP
   const sp = await searchParams;
   const supabase = loose(await createClient());
   const { data: allCompanies } = await supabase.from("companies").select("id, name").order("name");
-  const companies = (allCompanies ?? []) as { id: string; name: string }[];
+  const companies = onlyCatering((allCompanies ?? []) as { id: string; name: string }[]); // catering companies only
   const { targetCompanyIds, accessibleIds } = resolveCompanyScope(session, companies, sp.company);
   const nameOf = new Map(companies.map((c) => [c.id, c.name]));
   const tab: Tab = (TABS.map((t) => t[0]) as string[]).includes(sp.tab ?? "") ? (sp.tab as Tab) : "uploaded";

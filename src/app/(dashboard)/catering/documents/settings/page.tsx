@@ -1,3 +1,4 @@
+import { CATERING_COMPANY_IDS } from "@/lib/cateringCompanies";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -15,7 +16,7 @@ export default async function DocumentSettingsPage() {
   if (!session) redirect("/login");
   const supabase = loose(await createClient());
   const { data: adminIds } = await supabase.rpc("user_admin_company_ids");
-  const ids = (Array.isArray(adminIds) ? adminIds : []) as string[];
+  const ids = ((Array.isArray(adminIds) ? adminIds : []) as string[]).filter((id) => CATERING_COMPANY_IDS.includes(id)); // catering companies only
   const [{ data: companies }, { data: settings }] = await Promise.all([
     supabase.from("companies").select("id, name, legal_name, registration_no").in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]).order("name"),
     supabase.from("doc_company_settings").select("*").in("company_id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]),
