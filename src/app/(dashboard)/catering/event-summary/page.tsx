@@ -6,7 +6,6 @@ import { resolveCompanyScope } from "@/lib/companyScope";
 import { CateringSubNav } from "@/components/catering/CateringSubNav";
 import { EmptyRow } from "@/components/dashboard/SectionCard";
 import { EventSummaryStatus } from "@/components/catering/EventSummaryStatus";
-import { PrintButton } from "@/components/reports/PrintButton";
 import { FILTER_INPUT, FilterField, ListFilters } from "@/components/shared/ListFilters";
 import { Select } from "@/components/ui/Select";
 import { EVENT_STATUS_LABEL, SERVICE_TYPE_LABEL } from "@/lib/catering/constants";
@@ -59,12 +58,11 @@ export default async function EventSummaryPage({ searchParams }: { searchParams:
 
   const header = (
     <>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
         <div>
           <h1 className="text-[22px] font-extrabold text-text">Event Summary</h1>
           <p className="mt-0.5 text-[13px] text-text-secondary">One line for each AutoCount invoice: events on the same invoice are added together, and an event of several days is never split by date.</p>
         </div>
-        <PrintButton />
       </div>
       <div className="print:hidden"><CateringSubNav /></div>
     </>
