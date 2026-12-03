@@ -92,3 +92,20 @@ export type DoData = {
 export type OrderData = EoData | DoData;
 
 export type Change = { field: string; label: string; before: string; after: string };
+
+/** The companies that issue the AutoCount documents: the "Company (issued by)" choices. */
+export const ISSUER_OPTIONS = [
+  "KASTURI INDAH SDN BHD - KASTURI CATERING",
+  "SIGNATURE SOLUTION SDN BHD - SIGNATURE SOLUTION CATERING & SIGNATURE SOLUTION SDN BHD",
+] as const;
+
+/** What the reader printed ("Kasturi Indah Sdn. Bhd.", "SIGNATURE SOLUTION CATERING") -> the matching choice; anything else is left as it is. */
+export function matchIssuer(v: string): string {
+  const x = v.trim();
+  if (!x) return "";
+  const exact = ISSUER_OPTIONS.find((o) => o.toLowerCase() === x.toLowerCase());
+  if (exact) return exact;
+  if (/kasturi/i.test(x)) return ISSUER_OPTIONS[0];
+  if (/signature/i.test(x)) return ISSUER_OPTIONS[1];
+  return x;
+}

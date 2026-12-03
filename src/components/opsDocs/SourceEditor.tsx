@@ -7,16 +7,16 @@ import { cancelSource, generateEo, saveSource } from "@/lib/opsDocs/actions";
 import { sourceMissing } from "@/lib/opsDocs/generate";
 import type { ExtractionNotes } from "@/lib/opsDocs/db";
 import type { SourceData, SourceItem } from "@/lib/opsDocs/types";
-import { SOURCE_KIND_LABEL } from "@/lib/opsDocs/types";
+import { ISSUER_OPTIONS, SOURCE_KIND_LABEL, matchIssuer } from "@/lib/opsDocs/types";
 import { AREA, BTN, BTN_DANGER, BTN_PRIMARY, INPUT, LABEL } from "./ui";
 
-type Field = { key: keyof SourceData; label: string; area?: boolean; date?: boolean; need?: string; wide?: boolean };
+type Field = { key: keyof SourceData; label: string; area?: boolean; date?: boolean; need?: string; wide?: boolean; choices?: readonly string[] };
 
 const GROUPS: { title: string; fields: Field[] }[] = [
   {
     title: "Document",
     fields: [
-      { key: "companyName", label: "Company (issued by)" },
+      { key: "companyName", label: "Company (issued by)", choices: ISSUER_OPTIONS, wide: true },
       { key: "docNumber", label: "Quotation / Invoice Number", need: "Quotation / Invoice Number" },
       { key: "docDate", label: "Document Date", date: true },
     ],
@@ -173,7 +173,13 @@ export function SourceEditor(props: {
               return (
                 <label key={f.key} className={`${LABEL} ${f.wide ? "md:col-span-2" : ""}`}>
                   <span>{f.label}{empty && <span className="ml-2 rounded bg-warning-bg px-1.5 py-0.5 text-[11px] font-bold text-warning">Missing Information</span>}</span>
-                  {f.area ? (
+                  {f.choices ? (
+                    <select value={matchIssuer(String(data[f.key]))} onChange={(e) => set(f.key, e.target.value)} disabled={locked} className={cls}>
+                      <option value="">- choose -</option>
+                      {f.choices.map((o) => <option key={o} value={o}>{o}</option>)}
+                      {matchIssuer(String(data[f.key])) && !f.choices.includes(matchIssuer(String(data[f.key]))) && <option value={matchIssuer(String(data[f.key]))}>{matchIssuer(String(data[f.key]))}</option>}
+                    </select>
+                  ) : f.area ? (
                     <textarea rows={2} value={String(data[f.key])} onChange={(e) => set(f.key, e.target.value)} disabled={locked} className={cls} />
                   ) : (
                     <input type={f.date ? "date" : "text"} value={String(data[f.key])} onChange={(e) => set(f.key, e.target.value)} disabled={locked} className={cls} />
