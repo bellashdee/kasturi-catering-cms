@@ -1,6 +1,6 @@
 import { brandFrom, type Brand, type OrderRow as LayoutOrder } from "./layout";
 import { imageInfo } from "./image";
-import { DEFAULT_CHOPS, DEFAULT_STAMPS } from "./brandAssets";
+import { DEFAULT_CHOPS, DEFAULT_LOGOS, DEFAULT_STAMPS } from "./brandAssets";
 import type { Loose, OrderRow, SourceRow, VersionRow } from "./db";
 
 /** The letterhead of a company: its name, address, footer and logo (read from storage). Nothing is invented: a missing part stays empty. */
@@ -13,6 +13,11 @@ export async function loadBrand(supabase: Loose, companyId: string): Promise<Bra
   if (s?.logo_b64) {
     // a logo kept inside the settings row (the letterhead logos that were entered for the company)
     const bytes = new Uint8Array(Buffer.from(s.logo_b64 as string, "base64"));
+    const info = imageInfo(bytes);
+    if (info) logo = { bytes, ...info };
+  }
+  if (!logo && !s?.logo_path && DEFAULT_LOGOS[companyId]) {
+    const bytes = new Uint8Array(Buffer.from(DEFAULT_LOGOS[companyId].b64, "base64"));
     const info = imageInfo(bytes);
     if (info) logo = { bytes, ...info };
   }

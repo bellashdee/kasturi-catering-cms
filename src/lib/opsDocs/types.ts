@@ -97,6 +97,7 @@ export type Change = { field: string; label: string; before: string; after: stri
 export const ISSUER_OPTIONS = [
   "KASTURI INDAH SDN BHD - KASTURI CATERING",
   "SIGNATURE SOLUTION SDN BHD - SIGNATURE SOLUTION CATERING & SIGNATURE SOLUTION SDN BHD",
+  "O2 LIFE SDN BHD - RESTORAN BARA IKAN BAKAR SENIBONG",
 ] as const;
 
 /** What the reader printed ("Kasturi Indah Sdn. Bhd.", "SIGNATURE SOLUTION CATERING") -> the matching choice; anything else is left as it is. */
@@ -107,5 +108,6 @@ export function matchIssuer(v: string): string {
   if (exact) return exact;
   if (/kasturi/i.test(x)) return ISSUER_OPTIONS[0];
   if (/signature/i.test(x)) return ISSUER_OPTIONS[1];
+  if (/\bo2\b|bara\s+ikan/i.test(x)) return ISSUER_OPTIONS[2];
   return x;
 }
