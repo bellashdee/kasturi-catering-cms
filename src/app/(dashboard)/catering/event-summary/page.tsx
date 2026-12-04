@@ -97,11 +97,9 @@ export default async function EventSummaryPage({ searchParams }: { searchParams:
       </div>
 
       <div className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5 print:border-0 print:p-0 print:shadow-none">
-        {/* letterhead: company name(s), address and telephone from the company records */}
+        {/* letterhead: the company name(s) only */}
         <div className="mb-5 text-center font-serif">
           <div className="text-[20px] font-bold leading-tight text-text print:text-[18px]">{letterhead.name}</div>
-          {letterhead.address && <div className="mt-1 text-[12.5px] text-text-secondary print:text-[11px]">{letterhead.address}</div>}
-          {letterhead.phone && <div className="text-[12.5px] text-text-secondary print:text-[11px]">TEL : {letterhead.phone}</div>}
         </div>
         <div className="mb-2 text-[15px] font-bold text-text print:text-[12.5px]">Summary of Event {monthLabel}</div>
         {noInvoice > 0 && <div className="mb-2 text-[12.5px] text-text-secondary print:hidden">{noInvoice} line{noInvoice === 1 ? "" : "s"} without an AutoCount invoice no. yet</div>}

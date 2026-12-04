@@ -37,7 +37,7 @@ export function nameCellText(line: SummaryLine): string {
 }
 
 /**
- * The Event Summary as an Excel file (.xlsx), laid out like the printed AutoCount summary: letterhead, title, the seven columns, and TOTAL REVENUE (RM)
+ * The Event Summary as an Excel file (.xlsx), laid out like the printed AutoCount summary: company name, title, the seven columns, and TOTAL REVENUE (RM)
  * as a SUM of the Revenue column. Amounts are numbers with two decimals ("-" where none was entered); the date is shown once for consecutive lines of
  * the same date (a merged cell, as in the PDF); long names wrap in their cell.
  */
@@ -55,20 +55,10 @@ export function buildEventSummaryXlsx(input: EventSummaryXlsxInput): Uint8Array 
   const empty = (c: number, style: number) => `<c r="${colName(c)}${r}" s="${style}"/>`;
   const row = (cells: string, height?: number) => rows.push(`<row r="${r}"${height ? ` ht="${height}" customHeight="1"` : ""}>${cells}</row>`);
 
-  // letterhead: names, address, telephone, each across all seven columns
+  // letterhead: the company name(s) across all seven columns
   r++;
   row(cell(0, S.LETTER_NAME, "s", letterhead.name || "EVENT SUMMARY") + [1, 2, 3, 4, 5, 6].map((c) => empty(c, S.LETTER_NAME)).join(""), letterhead.name.length > 46 ? 40 : 22);
   merges.push(`A${r}:G${r}`);
-  if (letterhead.address) {
-    r++;
-    row(cell(0, S.LETTER_SMALL, "s", letterhead.address) + [1, 2, 3, 4, 5, 6].map((c) => empty(c, S.LETTER_SMALL)).join(""), 15);
-    merges.push(`A${r}:G${r}`);
-  }
-  if (letterhead.phone) {
-    r++;
-    row(cell(0, S.LETTER_SMALL, "s", `TEL : ${letterhead.phone}`) + [1, 2, 3, 4, 5, 6].map((c) => empty(c, S.LETTER_SMALL)).join(""), 15);
-    merges.push(`A${r}:G${r}`);
-  }
   r++; // a blank row
   row("", 10);
   r++;

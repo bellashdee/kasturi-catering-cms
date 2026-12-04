@@ -2,12 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/types";
 import type { SessionContext } from "@/lib/auth";
 import { resolveCompanyScope } from "@/lib/companyScope";
-import { CATERING_COMPANY_IDS, onlyCatering } from "@/lib/cateringCompanies";
+import { onlyCatering } from "@/lib/cateringCompanies";
 import { EVENT_STATUS_LABEL, SERVICE_TYPE_LABEL } from "@/lib/catering/constants";
 import { eventPnlCompanyIds } from "@/lib/finance/eventPnlQueries";
 import { autoCountNoFrom } from "@/lib/finance/autocountCosts";
 import { todayInMalaysia } from "@/lib/format";
-import { loose } from "@/lib/opsDocs/db";
 
 type DB = SupabaseClient<Database>;
 
@@ -50,7 +49,7 @@ export type SummaryLine = {
   status: string;
 };
 
-export type Letterhead = { name: string; address: string; phone: string };
+export type Letterhead = { name: string };
 
 export type EventSummary =
   | { allowed: false }
@@ -122,25 +121,13 @@ export function nameBlocks(line: SummaryLine): NameBlock[] {
 const caps = (s: string) => s.replace(/\s+/g, " ").trim().toUpperCase();
 
 /**
- * Letterhead of the report: the legal names of the companies in the list (Signature Solution first, as on the printed AutoCount summary), and the
- * address and telephone from the company records. A company with no telephone of its own uses the one of the other company (one office).
+ * Letterhead of the report: the company name(s) only (the legal names of the companies in the list, Signature Solution first, as on the printed
+ * AutoCount summary). No address or telephone.
  */
 async function loadLetterhead(supabase: DB, companyIds: string[]): Promise<Letterhead> {
   const { data: companies } = await supabase.from("companies").select("id, name, legal_name").in("id", companyIds);
   const sorted = (companies ?? []).slice().sort((a, b) => Number(/signature/i.test(b.name)) - Number(/signature/i.test(a.name)));
-  // the records of both catering companies are read: a company with no telephone of its own uses the other's (one office)
-  const { data: settings } = await loose(supabase).from("doc_company_settings").select("company_id, address, phone").in("company_id", CATERING_COMPANY_IDS as string[]);
-  const byCompany = new Map(((settings ?? []) as { company_id: string; address: string | null; phone: string | null }[]).map((s) => [s.company_id, s]));
-  const pick = (key: "address" | "phone") => {
-    for (const c of sorted) {
-      const v = byCompany.get(c.id)?.[key]?.trim();
-      if (v) return v;
-    }
-    for (const s of byCompany.values()) if (s[key]?.trim()) return s[key]!.trim();
-    return "";
-  };
-  const address = pick("address").split(/\n+/).map((l) => l.trim().replace(/[,.\s]+$/, "")).filter(Boolean).join(", ");
-  return { name: sorted.map((c) => caps(c.legal_name || c.name)).join(" & "), address: caps(address), phone: pick("phone") };
+  return { name: sorted.map((c) => caps(c.legal_name || c.name)).join(" & ") };
 }
 
 /**
