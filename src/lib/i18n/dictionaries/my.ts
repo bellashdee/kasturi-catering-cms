@@ -5112,6 +5112,7 @@ const dictionary: Record<string, string> = {
  "By type of serving": "ဝန်ဆောင်မှု အမျိုးအစားအလိုက်",
  "By meal type": "အစားအစာ အမျိုးအစားအလိုက်",
  "Type of serving": "ဝန်ဆောင်မှု အမျိုးအစား",
+ "Name of company / customer": "ကုမ္ပဏီ / ဝယ်ယူသူ အမည်",
  "Average / pax": "ပျမ်းမျှ / ဦး",
  "Average / event": "ပျမ်းမျှ / ပွဲ",
  "No events to show.": "ပြသရန် ပွဲ မရှိပါ။",

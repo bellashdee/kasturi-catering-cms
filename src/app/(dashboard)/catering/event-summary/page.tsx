@@ -166,59 +166,59 @@ export default async function EventSummaryPage({ searchParams }: { searchParams:
         </ListFilters>
       </div>
 
-      <div className="rounded-xl border border-border bg-surface p-4 shadow-sm print:border-0 print:p-0 print:shadow-none">
-        <div className="mb-3 text-center">
-          <div className="text-[16px] font-extrabold uppercase text-text">Summary of Event {monthLabel}</div>
-          <div className="text-[11.5px] text-text-muted">One line for each AutoCount invoice{noInvoice ? ` · ${noInvoice} without an AutoCount invoice no. yet` : ""}</div>
+      <div className="rounded-xl border border-border bg-surface p-4 shadow-sm sm:p-5 print:border-0 print:p-0 print:shadow-none">
+        <div className="mb-4 text-center">
+          <div className="text-[18px] font-extrabold uppercase tracking-wide text-text print:text-[16px]">Summary of Event {monthLabel}</div>
+          <div className="mt-1 text-[13px] text-text-secondary print:text-[11.5px]">One line for each AutoCount invoice{noInvoice ? ` · ${noInvoice} without an AutoCount invoice no. yet` : ""}</div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-left text-[12.5px]">
+          <table className="w-full min-w-[1040px] text-left text-[14px] leading-snug print:min-w-0 print:text-[12.5px]">
             <thead>
-              <tr className="border-y border-border bg-surface-alt text-[11px] font-bold uppercase tracking-wide text-text-secondary">
-                <th className="px-2 py-2">No</th>
-                <th className="px-2 py-2">Name of event</th>
-                <th className="px-2 py-2 text-right">No of pax</th>
-                <th className="px-2 py-2">Com</th>
-                <th className="px-2 py-2">Type of serving</th>
-                <th className="px-2 py-2">Date of event</th>
-                <th className="px-2 py-2">AutoCount invoice</th>
-                <th className="px-2 py-2 text-right">Revenue (RM)</th>
-                <th className="px-2 py-2">Status</th>
+              <tr className="border-y-2 border-border-strong bg-surface-alt text-[12px] font-bold uppercase tracking-wide text-text print:text-[11px]">
+                <th className="w-10 px-3 py-3">No</th>
+                <th className="px-3 py-3">Name of company / customer</th>
+                <th className="px-3 py-3 text-right">No of pax</th>
+                <th className="px-3 py-3">Com</th>
+                <th className="px-3 py-3">Type of serving</th>
+                <th className="px-3 py-3">Date of event</th>
+                <th className="px-3 py-3">AutoCount invoice</th>
+                <th className="px-3 py-3 text-right">Revenue (RM)</th>
+                <th className="px-3 py-3">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {lines.length === 0 ? (
-                <tr><td colSpan={9} className="px-2 py-8 text-center text-text-muted">No events in {monthLabel} for this filter.</td></tr>
+                <tr><td colSpan={9} className="px-3 py-10 text-center text-[14px] text-text-muted">No events in {monthLabel} for this filter.</td></tr>
               ) : (
                 lines.map((l, i) => (
-                  <tr key={l.key} className={`align-top ${l.status === "cancelled" ? "text-text-muted line-through decoration-1" : ""}`}>
-                    <td className="px-2 py-2">{i + 1}</td>
-                    <td className="px-2 py-2">
-                      <Link href={`/catering/${l.firstId}`} className="font-semibold text-text hover:text-primary">{l.customer}</Link>
-                      {l.names.length > 0 && <div className="text-[11.5px] text-text-muted">{l.names.join(" · ")}</div>}
-                      {l.ids.length > 1 && <div className="text-[11px] text-text-muted">{l.ids.length} events on this invoice</div>}
+                  <tr key={l.key} className={`align-top odd:bg-white even:bg-surface-alt/50 hover:bg-primary/5 ${l.status === "cancelled" ? "text-text-muted line-through decoration-1" : "text-text"}`}>
+                    <td className="px-3 py-3 tabular-nums text-text-secondary">{i + 1}</td>
+                    <td className="max-w-[420px] px-3 py-3">
+                      <Link href={`/catering/${l.firstId}`} className="text-[14.5px] font-bold leading-snug text-text hover:text-primary hover:underline">{l.customer}</Link>
+                      {l.names.length > 0 && <div className="mt-0.5 text-[12.5px] leading-snug text-text-secondary">{l.names.join(" · ")}</div>}
+                      {l.ids.length > 1 && <div className="mt-0.5 text-[12px] font-medium text-text-muted">{l.ids.length} events on this invoice</div>}
                     </td>
-                    <td className="px-2 py-2 text-right tabular-nums">{l.pax ? l.pax.toLocaleString("en-MY") : "-"}</td>
-                    <td className="px-2 py-2">{l.company}</td>
-                    <td className="px-2 py-2">{l.serving || "-"}</td>
-                    <td className="whitespace-nowrap px-2 py-2">{l.end > l.start ? `${dayMon(l.start)} – ${dayMon(l.end)}` : dayMon(l.start)}</td>
-                    <td className="px-2 py-2">{l.invoice ?? <span className="text-warning">No invoice yet</span>}</td>
-                    <td className="px-2 py-2 text-right font-semibold tabular-nums">{l.revenue ? money(l.revenue) : "-"}</td>
-                    <td className="px-2 py-2"><EventSummaryStatus eventIds={l.ids} status={l.status} label={l.customer} /></td>
+                    <td className="px-3 py-3 text-right text-[14.5px] font-semibold tabular-nums">{l.pax ? l.pax.toLocaleString("en-MY") : "-"}</td>
+                    <td className="px-3 py-3 font-semibold">{l.company}</td>
+                    <td className="px-3 py-3">{l.serving || "-"}</td>
+                    <td className="whitespace-nowrap px-3 py-3 font-medium">{l.end > l.start ? `${dayMon(l.start)} – ${dayMon(l.end)}` : dayMon(l.start)}</td>
+                    <td className="whitespace-nowrap px-3 py-3 font-medium tabular-nums">{l.invoice ?? <span className="font-semibold text-warning">No invoice yet</span>}</td>
+                    <td className="px-3 py-3 text-right text-[14.5px] font-bold tabular-nums">{l.revenue ? money(l.revenue) : "-"}</td>
+                    <td className="px-3 py-3"><EventSummaryStatus eventIds={l.ids} status={l.status} label={l.customer} /></td>
                   </tr>
                 ))
               )}
             </tbody>
             <tfoot>
               <tr className="border-t-2 border-text">
-                <td colSpan={7} className="px-2 py-2 text-right text-[12.5px] font-extrabold uppercase">Total revenue (RM){lines.length > counted.length ? " · cancelled not counted" : ""}</td>
-                <td className="px-2 py-2 text-right text-[14px] font-extrabold tabular-nums">{money(total)}</td>
+                <td colSpan={7} className="px-3 py-3 text-right text-[13.5px] font-extrabold uppercase tracking-wide">Total revenue (RM){lines.length > counted.length ? " · cancelled not counted" : ""}</td>
+                <td className="px-3 py-3 text-right text-[16px] font-extrabold tabular-nums">{money(total)}</td>
                 <td />
               </tr>
             </tfoot>
           </table>
         </div>
-        <div className="mt-3 text-[11px] text-text-muted">
+        <div className="mt-4 text-[12px] leading-relaxed text-text-secondary print:text-[11px]">
           Com: K Kasturi Indah · SSC Signature Solution · O2 O2 Life. Serving: B Buffet · P Pack Food · PP Preplated · D Dome Set · BP Buffet Pack · C Cocktail · H Serve · L Live Cooking.
         </div>
       </div>

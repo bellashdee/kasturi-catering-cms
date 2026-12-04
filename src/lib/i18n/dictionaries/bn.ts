@@ -5118,6 +5118,7 @@ const dictionary: Record<string, string> = {
  "By type of serving": "পরিবেশনের ধরন অনুযায়ী",
  "By meal type": "খাবারের ধরন অনুযায়ী",
  "Type of serving": "পরিবেশনের ধরন",
+ "Name of company / customer": "কোম্পানি / গ্রাহকের নাম",
  "Average / pax": "গড় / জন",
  "Average / event": "গড় / ইভেন্ট",
  "No events to show.": "দেখানোর মতো কোনো ইভেন্ট নেই।",

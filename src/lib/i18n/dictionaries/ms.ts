@@ -5526,6 +5526,7 @@ const dictionary: Record<string, string> = {
  "By type of serving": "Mengikut jenis hidangan",
  "By meal type": "Mengikut jenis makanan",
  "Type of serving": "Jenis hidangan",
+ "Name of company / customer": "Nama syarikat / pelanggan",
  "Average / pax": "Purata / pax",
  "Average / event": "Purata / acara",
  "No events to show.": "Tiada acara untuk dipaparkan.",

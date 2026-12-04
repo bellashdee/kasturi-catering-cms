@@ -5124,6 +5124,7 @@ const dictionary: Record<string, string> = {
  "By type of serving": "按服务类型",
  "By meal type": "按餐类",
  "Type of serving": "服务类型",
+ "Name of company / customer": "公司 / 客户名称",
  "Average / pax": "平均 / 人",
  "Average / event": "平均 / 场",
  "No events to show.": "没有可显示的活动。",
