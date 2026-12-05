@@ -3043,6 +3043,7 @@ const dictionary: Record<string, string> = {
  "Pending Verification": "Menunggu Pengesahan",
  "Pending Verification (": "Menunggu Pengesahan (",
  // Supplier SOA report, SOA reconciliation and payment voucher from the reconciliation
+ "Take a photo with the camera": "Ambil gambar dengan kamera",
  "Preparing…": "Sedang disediakan…",
  "Could not prepare the report. Please try again.": "Laporan tidak dapat disediakan. Sila cuba lagi.",
  "Supplier SOA": "SOA Pembekal",

@@ -63,6 +63,20 @@ export function FileDropZone({
         <span className="text-[14px] font-bold text-text">{file ? file.name : prompt}</span>
         <input type="file" accept={accept} className="hidden" onChange={(e) => onChange(e.target.files?.[0] ?? null)} />
       </label>
+      {/* a photo tab: open the phone's camera straight away (live), so the receipt is snapped there and then instead of looked for in the gallery */}
+      {accept.includes("image") && (
+        <>
+          <span className="text-[11.5px] text-text-muted">or</span>
+          <label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg bg-primary px-4 text-[14px] font-semibold text-white">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+            Take a photo with the camera
+            <input type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => onChange(e.target.files?.[0] ?? null)} />
+          </label>
+        </>
+      )}
       <span className="text-[11.5px] text-text-muted">or</span>
       <GoogleDrivePickButton accept={accept} onPick={onChange} />
     </div>
