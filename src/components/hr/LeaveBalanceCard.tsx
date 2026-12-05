@@ -18,13 +18,15 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
     db.rpc("employee_uses_claim_hours", { target_employee_id: employeeId }),
     db.rpc("claim_hours_balance", { target_employee_id: employeeId }),
     db.from("leave_balance_adjustments").select("year, al_entitled, al_taken_before, mc_entitled, mc_taken_before, notes").eq("employee_id", employeeId),
-    supabase.from("employees").select("company_id").eq("id", employeeId).maybeSingle(),
+    supabase.from("employees").select("company_id, employment_type").eq("id", employeeId).maybeSingle(),
     db.rpc("user_is_leave_editor"),
   ]);
   const { data: isAdmin } = emp ? await db.rpc("user_is_company_admin", { target_company_id: emp.company_id }) : { data: false };
   const canEdit = isEditor === true || isAdmin === true;
   const adjustments = (adjRows ?? []) as LeaveAdjustment[];
-  const years = leaveBalanceYears(joinDate, leave, thisYear, adjustments, todayInMalaysia());
+  // part-time staff have the part-time minimums of the Employment Act
+  const employmentType = emp?.employment_type ?? null;
+  const years = leaveBalanceYears(joinDate, leave, thisYear, adjustments, todayInMalaysia(), employmentType);
   const ch = (balanceRows as { approved_hours: number; earned_days: number; used_days: number; balance_days: number; hours_to_next_day: number }[] | null)?.[0];
   const current = years[0];
 
@@ -73,7 +75,7 @@ export async function LeaveBalanceCard({ employeeId, joinDate, leave, supabase, 
             employeeId={employeeId}
             thisYear={thisYear}
             adjustments={adjustments.map((a) => ({ ...a, year: Number(a.year) }))}
-            actDefaults={Object.fromEntries(leaveBalanceYears(joinDate, leave, thisYear).map((y) => [y.year, { al: y.al.entitled, mc: y.mc.entitled }]))}
+            actDefaults={Object.fromEntries(leaveBalanceYears(joinDate, leave, thisYear, [], undefined, employmentType).map((y) => [y.year, { al: y.al.entitled, mc: y.mc.entitled }]))}
           />
         </div>
       )}

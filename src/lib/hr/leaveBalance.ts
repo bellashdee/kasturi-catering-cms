@@ -4,6 +4,8 @@
  *   AL: under 2 years 8 days, 2 to under 5 years 12 days, 5 years and more 16 days (the year the staff joined: in proportion to the
  *       completed months of service in that year, e.g. joined 12 April = 8 completed months = 8 x 8/12 = 5 days; half a day or more counts as a day);
  *   MC: under 2 years 14 days, 2 to under 5 years 18 days, 5 years and more 22 days.
+ * A part-time staff member (Employment (Part-Time Employees) Regulations 2010: more than 30% and up to 70% of the normal hours) has
+ * the part-time minimums instead: AL 6 / 8 / 11 days and MC 10 / 13 / 15 days for the same bands of service.
  * Taken = approved leave that starts in that year (plus the days HR keyed in as taken before the system); Waiting = leave still pending approval.
  * HR can also set the company's own entitlement for a year, which then replaces the Employment Act figure.
  * AL builds up month by month (Employment Act 1955): every completed month of service in the year earns 1/12 of the year's AL
@@ -61,27 +63,32 @@ function completedMonths(start: string, end: string): number {
   return Math.max(0, (ey - sy) * 12 + (em - sm) - (ed < sd ? 1 : 0));
 }
 
-export function alEntitlement(serviceYears: number): number {
+/** Part-time staff (Employment (Part-Time Employees) Regulations 2010) have their own, lower minimums. */
+const isPartTime = (employmentType?: string | null) => employmentType === "part_time";
+
+export function alEntitlement(serviceYears: number, employmentType?: string | null): number {
+  if (isPartTime(employmentType)) return serviceYears >= 5 ? 11 : serviceYears >= 2 ? 8 : 6;
   return serviceYears >= 5 ? 16 : serviceYears >= 2 ? 12 : 8;
 }
-export function mcEntitlement(serviceYears: number): number {
+export function mcEntitlement(serviceYears: number, employmentType?: string | null): number {
+  if (isPartTime(employmentType)) return serviceYears >= 5 ? 15 : serviceYears >= 2 ? 13 : 10;
   return serviceYears >= 5 ? 22 : serviceYears >= 2 ? 18 : 14;
 }
 
 /**
  * `asOf` (YYYY-MM-DD, usually today in Malaysia) is how far into the year AL has been earned; left out, the whole year counts as earned.
  */
-export function leaveBalanceForYear(joinDate: string | null, leave: LeaveLike[], year: number, adjustments: LeaveAdjustment[] = [], asOf?: string): LeaveYearBalance {
+export function leaveBalanceForYear(joinDate: string | null, leave: LeaveLike[], year: number, adjustments: LeaveAdjustment[] = [], asOf?: string, employmentType?: string | null): LeaveYearBalance {
   const adj = adjustments.find((a) => Number(a.year) === year);
   const service = joinDate ? completedYears(joinDate, `${year}-01-01`) : 0;
-  let al = alEntitlement(service);
+  let al = alEntitlement(service, employmentType);
   if (joinDate && Number(joinDate.slice(0, 4)) === year) {
     // the year the staff joined: AL in proportion to the completed months of service up to 31 December
     // (joined on the 1st: that month counts; joined later in the month: it is not a completed month)
     const monthsWorked = 12 - Number(joinDate.slice(5, 7)) + (Number(joinDate.slice(8, 10)) === 1 ? 1 : 0);
     al = Math.round((al * monthsWorked) / 12);
   }
-  let mc = mcEntitlement(service);
+  let mc = mcEntitlement(service, employmentType);
   if (adj && adj.al_entitled !== null && adj.al_entitled !== "") al = Number(adj.al_entitled);
   if (adj && adj.mc_entitled !== null && adj.mc_entitled !== "") mc = Number(adj.mc_entitled);
   const alBefore = Number(adj?.al_taken_before ?? 0);
@@ -102,7 +109,7 @@ export function leaveBalanceForYear(joinDate: string | null, leave: LeaveLike[],
   const upTo = asOf ? (nextDay(asOf) < nextYear ? nextDay(asOf) : nextYear) : nextYear;
   const monthsDone = Math.min(monthsInYear, completedMonths(start, upTo));
   // the Act's rate a month (8, 12 or 16 days ÷ 12); a figure HR set for the year is spread over the months of service in it
-  const perMonth = adj && adj.al_entitled !== null && adj.al_entitled !== "" ? (monthsInYear > 0 ? al / monthsInYear : 0) : alEntitlement(service) / 12;
+  const perMonth = adj && adj.al_entitled !== null && adj.al_entitled !== "" ? (monthsInYear > 0 ? al / monthsInYear : 0) : alEntitlement(service, employmentType) / 12;
   const earned = Math.min(al, r2(perMonth * monthsDone));
   return {
     year,
@@ -116,10 +123,10 @@ export function leaveBalanceForYear(joinDate: string | null, leave: LeaveLike[],
 }
 
 /** This year and up to two years before (not before the year the staff joined), newest first. */
-export function leaveBalanceYears(joinDate: string | null, leave: LeaveLike[], thisYear: number, adjustments: LeaveAdjustment[] = [], asOf?: string): LeaveYearBalance[] {
+export function leaveBalanceYears(joinDate: string | null, leave: LeaveLike[], thisYear: number, adjustments: LeaveAdjustment[] = [], asOf?: string, employmentType?: string | null): LeaveYearBalance[] {
   const first = Math.max(thisYear - 2, joinDate ? Number(joinDate.slice(0, 4)) : thisYear);
   const out: LeaveYearBalance[] = [];
-  for (let y = thisYear; y >= first; y--) out.push(leaveBalanceForYear(joinDate, leave, y, adjustments, asOf));
+  for (let y = thisYear; y >= first; y--) out.push(leaveBalanceForYear(joinDate, leave, y, adjustments, asOf, employmentType));
   return out;
 }
 

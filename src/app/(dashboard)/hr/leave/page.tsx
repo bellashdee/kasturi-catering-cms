@@ -117,7 +117,7 @@ export default async function LeavePage({
     superiorsOf(supabase, allRequests.map((r) => r.employee_id)),
     displayNames(supabase, allRequests.map((r) => r.reviewed_by)),
     showBalances
-      ? supabase.from("employees").select("id, full_name, join_date, company_id, status, companies(name)").in("company_id", targetCompanyIds).eq("status", "active").order("full_name").then((r) => r.data ?? [])
+      ? supabase.from("employees").select("id, full_name, join_date, company_id, status, employment_type, companies(name)").in("company_id", targetCompanyIds).eq("status", "active").order("full_name").then((r) => r.data ?? [])
       : Promise.resolve([]),
   ]);
   const canDecideRow = (r: LeaveView) => {
@@ -152,7 +152,7 @@ export default async function LeavePage({
       e,
       joinDate,
       companies: Array.from(new Set(records.map((r) => r.companies?.name).filter(Boolean))).join(" · "),
-      b: leaveBalanceForYear(joinDate, visible.filter((r) => ids.has(r.employee_id)), balanceYear, records.flatMap((r) => adjOf(r.id)), todayInMalaysia()),
+      b: leaveBalanceForYear(joinDate, visible.filter((r) => ids.has(r.employee_id)), balanceYear, records.flatMap((r) => adjOf(r.id)), todayInMalaysia(), e.employment_type),
     };
   });
   const q = sp.q?.trim().toLowerCase() ?? "";
